@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/schemas" },
     { "path": "packages/core" },
+    { "path": "packages/persistence" },
     { "path": "packages/components-react-native" },
     { "path": "packages/renderer-react-native" },
     { "path": "examples/standalone-demo" },

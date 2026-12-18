@@ -18,6 +18,8 @@ function resolvedFromConsumer(specifier) {
 for (const spec of [
   '@postcog/schemas',
   '@postcog/core',
+  '@postcog/persistence',
+  '@postcog/persistence/testing',
   '@postcog/components-react-native',
   '@postcog/renderer-react-native',
   '@postcog/schemas/schemas/postcog.ui.schema.json',
@@ -32,6 +34,23 @@ const core = require('@postcog/core');
 const loadedByCore = Object.keys(require.cache).filter((k) => !before.has(k));
 assert.ok(!loadedByCore.some((k) => /[\\/]node_modules[\\/]react[\\/]/.test(k)), 'core pulled in react');
 assert.equal(typeof core.validateUiDefinition, 'function');
+
+// Persistence loads without React and round-trips through a host adapter.
+const beforePersistence = new Set(Object.keys(require.cache));
+const persistence = require('@postcog/persistence');
+const { createInMemoryStorageAdapter } = require('@postcog/persistence/testing');
+assert.ok(
+  !Object.keys(require.cache).filter((k) => !beforePersistence.has(k)).some((k) => /[\\/]node_modules[\\/]react[\\/]/.test(k)),
+  'persistence pulled in react'
+);
+const persistencePromise = (async () => {
+  const handle = persistence.createPteRepository({ adapter: createInMemoryStorageAdapter() }).activateProfile('packed');
+  const saved = await handle.saveCustomization({ schemaVersion: '1.1.0', profileId: 'packed', global: { density: 'compact' } });
+  assert.equal(saved.ok, true, JSON.stringify(saved.problems));
+  const loaded = await handle.loadCustomization();
+  assert.equal(loaded.status, 'ok');
+  return loaded.revision;
+})();
 
 const schemas = require('@postcog/schemas');
 const template = require('./template.ui.json');
@@ -71,4 +90,13 @@ assert.equal(renderer.root.findByProps({ testID: 'pte-input-n.prompt' }).props.v
 results.reactVersion = React.version;
 results.rendered = true;
 
-console.log('[PTE_PACKED_SMOKE]', JSON.stringify(results));
+persistencePromise.then(
+  (revision) => {
+    results.persistenceRevision = revision;
+    console.log('[PTE_PACKED_SMOKE]', JSON.stringify(results));
+  },
+  (error) => {
+    console.error(error);
+    process.exitCode = 1;
+  }
+);

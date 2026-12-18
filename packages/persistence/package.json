@@ -1,0 +1,31 @@
+{
+  "name": "@postcog/persistence",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Storage-agnostic, profile-scoped persistence for PostCog Template Engine customizations and imported themes. The host supplies the storage adapter.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@postcog/core": "0.1.0",
+    "@postcog/schemas": "0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  }
+}

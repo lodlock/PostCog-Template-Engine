@@ -17,7 +17,7 @@ const tarballDir = path.join(runRoot, 'tarballs');
 const consumer = path.join(runRoot, 'consumer');
 const assets = path.join(__dirname, 'packed-consumer');
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const PACKAGES = ['schemas', 'core', 'components-react-native', 'renderer-react-native'];
+const PACKAGES = ['schemas', 'core', 'persistence', 'components-react-native', 'renderer-react-native'];
 
 function run(cmd, args, cwd) {
   return execFileSync(cmd, args, {

@@ -17,6 +17,8 @@ export default defineConfig({
     alias: {
       'react-native': path.resolve(__dirname, 'tests/helpers/react-native-test-shim.tsx'),
       '@postcog/schemas': path.resolve(__dirname, 'packages/schemas/src/index.ts'),
+      '@postcog/persistence/testing': path.resolve(__dirname, 'packages/persistence/src/testing.ts'),
+      '@postcog/persistence': path.resolve(__dirname, 'packages/persistence/src/index.ts'),
       '@postcog/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@postcog/components-react-native': path.resolve(__dirname, 'packages/components-react-native/src/index.ts'),
       '@postcog/renderer-react-native': path.resolve(__dirname, 'packages/renderer-react-native/src/index.ts'),
