@@ -248,3 +248,44 @@ describe('adapter failures', () => {
     expect(JSON.stringify(res)).not.toContain('disk on fire');
   });
 });
+
+describe('single-writer and atomic compare-and-set adapters', () => {
+  // A second writer (another repository instance: a second process, window or background task)
+  // changes the record between this repository's revision read and its write.
+  async function raceWithSecondWriter(adapter: PteStorageAdapter) {
+    const a = setup(adapter).repo.activateProfile('profile.a');
+    await a.saveCustomization(custom('profile.a'));
+    const originalGet = adapter.get.bind(adapter);
+    let interfered = false;
+    adapter.get = async (key) => {
+      const value = await originalGet(key);
+      if (!interfered && key.endsWith('/customization')) {
+        interfered = true;
+        await setup({ ...adapter, get: originalGet }).repo.activateProfile('profile.a').saveCustomization(custom('profile.a', 'comfortable'));
+      }
+      return value;
+    };
+    return a.saveCustomization(custom('profile.a'), { expectedRevision: 1 });
+  }
+
+  it('reports the protection the adapter allows', () => {
+    const atomic = createInMemoryStorageAdapter();
+    const { compareAndSet: _omit, ...singleWriter } = atomic;
+    expect(createPteRepository({ adapter: atomic }).writeProtection).toBe('atomic-compare-and-set');
+    expect(createPteRepository({ adapter: singleWriter }).writeProtection).toBe('single-writer');
+  });
+
+  it('an atomic adapter rejects a concurrent writer with REVISION_CONFLICT', async () => {
+    const res = await raceWithSecondWriter(createInMemoryStorageAdapter());
+    expect(res.ok).toBe(false);
+    expect(res.problems[0].code).toBe('REVISION_CONFLICT');
+  });
+
+  it('a single-writer adapter cannot detect a writer outside the repository (documented limit)', async () => {
+    const { compareAndSet: _omit, ...singleWriter } = createInMemoryStorageAdapter();
+    const res = await raceWithSecondWriter(singleWriter);
+    // The other writer's change is overwritten: last write wins. Hosts that permit concurrent
+    // writers must supply an adapter with an atomic compareAndSet.
+    expect(res.ok).toBe(true);
+  });
+});

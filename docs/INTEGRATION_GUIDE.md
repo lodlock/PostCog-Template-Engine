@@ -95,7 +95,20 @@ await profile.saveCustomization(next, { expectedRevision: loaded.revision });
 
 The adapter has four methods (`get`, `set`, `remove`, `keys`) and an optional atomic
 `compareAndSet`; map them to AsyncStorage, MMKV, SQLite, a file or a server. Handles go stale
-when another profile is activated. `createInMemoryStorageAdapter` from
+when another profile is activated.
+
+Choose the adapter kind by how many writers can touch the store. The repository reports the
+kind in `repo.writeProtection`:
+
+| Adapter kind | `writeProtection` | Use when | Guarantee |
+|---|---|---|---|
+| Single-writer (no `compareAndSet`) | `single-writer` | Exactly one repository instance in one process writes the namespace | Revision conflicts are detected only between callers of that one instance (writes are queued per key). Any other writer is overwritten silently. |
+| Atomic (implements `compareAndSet`) | `atomic-compare-and-set` | Several processes, windows, background tasks or synced devices may write | Every customization and theme save is a compare-and-swap; a change by any other writer is reported as `REVISION_CONFLICT`. |
+
+A host that allows concurrent writers must supply an atomic adapter. Its `compareAndSet` must be
+atomic in the storage itself: a transaction, a conditional write, or an ETag or version check.
+Implementing it as `get` followed by `set` gives no protection. In both kinds, removals (reset,
+theme delete, profile delete, and the replace step of an import) are not revision-checked. `createInMemoryStorageAdapter` from
 `@postcog/persistence/testing` is for tests and previews only.
 
 ## 7. Verifying Inside a React Native Android Project

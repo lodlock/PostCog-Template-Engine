@@ -4,6 +4,13 @@ PTE has four JSON contracts. The JSON Schema objects in `packages/schemas/src/*.
 authoritative; the `.json` files under `packages/schemas/schemas/` are generated from them by
 `npm run build`. TypeScript mirrors live in `packages/schemas/src/types.ts`.
 
+The TypeScript mirrors are still written by hand. `tests/stage2/schema-type-drift.test.ts`
+compares them with the schemas, using the TypeScript compiler API. It fails when either side
+has a property the other lacks, when required and optional disagree, when enum values differ,
+or when primitive types differ. It also fails when the emitted `.json` files are out of date.
+Deliberate differences must be listed, each with a reason, in the test's `KNOWN_DIFFERENCES`;
+the list is empty today. Generating the types from the schemas remains a future improvement.
+
 ## 1. JSON Schema Dialect
 
 - Draft 2020-12, validated at runtime by `@cfworker/json-schema` (no `eval`, no code generation).
@@ -54,6 +61,12 @@ Complete or partial `appearances.light` / `appearances.dark` token sets, `extend
 (`namespace.token`, for example `chat.userBubble`) that hosts and applications can read from
 `ResolvedTheme.extensionColors`. Modules may override them only under the host's
 `allowExtensionColorOverride` or `allowedExtensionColors` policy.
+
+1.1 also adds `typography.weights` (`regular`, `medium`, `semibold`, `bold`). Each value is one of
+React Native's numeric weights, `'100'` to `'900'`. Roles a theme leaves out keep the built-in
+values `400`, `500`, `600` and `700`. The built-in `postcog.default` definition and every theme
+under `themes/` validate against this schema. `tests/stage2/theme-contract.test.ts` checks each
+one through an export and import round trip.
 
 ### C. User customization (`postcog.user.json`)
 

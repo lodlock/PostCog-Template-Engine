@@ -12,6 +12,8 @@ import {
   ThemeSelectionMode,
   UiCustomizationPolicySpec,
   EXTENSION_TOKEN_PATTERN,
+  PTE_FONT_WEIGHT_VALUES,
+  ThemeFontWeight,
 } from '@postcog/schemas';
 import { createBuiltinResolvedTheme } from './builtin-themes';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
@@ -222,6 +224,21 @@ function applyPartialAppearance(
           `${layerPath}.typography.lineHeights.${k}`,
           diagnostics
         );
+      }
+    }
+  }
+
+  if (partial.typography?.weights) {
+    const weights = partial.typography.weights as Record<string, unknown>;
+    for (const k of Object.keys(target.typography.weights) as Array<keyof ResolvedTheme['typography']['weights']>) {
+      const candidate = weights[k];
+      if (candidate === undefined) continue;
+      if (candidate === null) {
+        recordNullIgnored(`${layerPath}.typography.weights.${k}`, diagnostics);
+        continue;
+      }
+      if (typeof candidate === 'string' && (PTE_FONT_WEIGHT_VALUES as readonly string[]).includes(candidate)) {
+        target.typography.weights[k] = candidate as ThemeFontWeight;
       }
     }
   }

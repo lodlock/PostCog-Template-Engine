@@ -139,7 +139,19 @@ export interface PteProfileHandle {
   clearQuarantine(): Promise<WriteResult>;
 }
 
+/**
+ * The revision protection this repository can give (see the adapter documentation):
+ * - `single-writer`: the adapter has no `compareAndSet`. Revision checks cover every writer that
+ *   shares this repository instance (writes are queued per key). Correct only when this
+ *   repository is the sole writer of its namespace: one process, one repository instance.
+ * - `atomic-compare-and-set`: the adapter offers `compareAndSet`. Customization and theme saves
+ *   are rejected with `REVISION_CONFLICT` when any other writer changed the record in between.
+ */
+export type PteWriteProtection = 'single-writer' | 'atomic-compare-and-set';
+
 export interface PteRepository {
+  /** Which revision protection the supplied adapter allows. */
+  readonly writeProtection: PteWriteProtection;
   /** Makes `profileId` current and returns its handle. Older handles become stale. */
   activateProfile(profileId: string): PteProfileHandle;
   currentProfileId(): string | undefined;
@@ -573,6 +585,7 @@ export function createPteRepository(options: PteRepositoryOptions): PteRepositor
   }
 
   return {
+    writeProtection: typeof adapter.compareAndSet === 'function' ? 'atomic-compare-and-set' : 'single-writer',
     activateProfile,
     currentProfileId: () => current,
   };

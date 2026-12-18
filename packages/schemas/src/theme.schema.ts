@@ -14,6 +14,14 @@ const colorValueSchema = {
   maxLength: 64,
 };
 
+/** Font weight values accepted for typography tokens (PTE 1.1). */
+export const PTE_FONT_WEIGHT_VALUES = ['100', '200', '300', '400', '500', '600', '700', '800', '900'] as const;
+
+const fontWeightSchema = {
+  type: 'string',
+  enum: [...PTE_FONT_WEIGHT_VALUES],
+};
+
 const elevationSpecSchema = {
   type: 'object',
   additionalProperties: false,
@@ -106,6 +114,17 @@ const partialAppearanceSchema = {
             lg: { type: 'number', minimum: 14, maximum: 84 },
             xl: { type: 'number', minimum: 16, maximum: 96 },
             xxl: { type: 'number', minimum: 18, maximum: 112 },
+          },
+        },
+        /** 1.1: font weights per semantic role. Values are the numeric CSS / React Native weights. */
+        weights: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            regular: fontWeightSchema,
+            medium: fontWeightSchema,
+            semibold: fontWeightSchema,
+            bold: fontWeightSchema,
           },
         },
       },

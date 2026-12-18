@@ -354,6 +354,9 @@ export interface ThemeColorTokens {
   disabledBorder: string;
 }
 
+/** Numeric font weight accepted by React Native `fontWeight` (PTE 1.1 theme token). */
+export type ThemeFontWeight = '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900';
+
 export interface ThemeTypographyTokens {
   fontFamilySans: string;
   fontFamilyMono: string;
@@ -374,11 +377,12 @@ export interface ThemeTypographyTokens {
     xl: number;
     xxl: number;
   };
+  /** 1.1: customizable through `typography.weights` in a theme appearance. */
   weights: {
-    regular: '400';
-    medium: '500';
-    semibold: '600';
-    bold: '700';
+    regular: ThemeFontWeight;
+    medium: ThemeFontWeight;
+    semibold: ThemeFontWeight;
+    bold: ThemeFontWeight;
   };
 }
 
@@ -462,6 +466,8 @@ export interface PartialThemeAppearance {
     scaleMultiplier?: number;
     sizes?: Partial<ThemeTypographyTokens['sizes']>;
     lineHeights?: Partial<ThemeTypographyTokens['lineHeights']>;
+    /** 1.1 */
+    weights?: Partial<ThemeTypographyTokens['weights']>;
   };
   spacing?: Partial<ThemeSpacingTokens>;
   density?: ThemeDensity;

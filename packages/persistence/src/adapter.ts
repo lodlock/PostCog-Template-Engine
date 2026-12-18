@@ -9,9 +9,19 @@
  * - `keys(prefix)` returns every key starting with `prefix`.
  * - Values are opaque strings; the host may encrypt them at rest.
  *
- * Optional `compareAndSet` gives true cross-process revision checks. Without it, revision
- * conflicts are detected for every writer that goes through the same repository instance
- * (writes are queued per key), but two processes writing the same key can still race.
+ * Concurrency: choose one of two adapter kinds (`PteRepository.writeProtection` reports which).
+ * - Single-writer adapter (no `compareAndSet`): revision conflicts are detected for every writer
+ *   that goes through the same repository instance, because writes are queued per key. Two
+ *   processes, two repository instances, or another program writing the same keys can still
+ *   race, and the last write wins silently. Use it only where the host guarantees one writer.
+ * - Atomic adapter (implements `compareAndSet`): customization and theme saves become a true
+ *   compare-and-swap on the stored record, so a change by any other writer between load and save
+ *   is reported as `REVISION_CONFLICT`. A host that permits concurrent writers (several
+ *   processes, windows, background tasks or devices syncing the same store) must supply this.
+ *   `compareAndSet` must be atomic in the underlying storage (a transaction, a conditional
+ *   write, an ETag or version check); emulating it with `get` then `set` gives no protection.
+ * Removals (reset, theme delete, profile delete, the replace step of an import) use `remove`
+ * and are not revision-checked in either kind.
  */
 export interface PteStorageAdapter {
   get(key: string): Promise<string | undefined>;

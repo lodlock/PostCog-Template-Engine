@@ -34,3 +34,15 @@ The configuration store was in memory with no persistence contract. Hosts use di
 
 Hosts keep control of storage, location, profiles and encryption. Without `compareAndSet`, two
 processes writing the same key can still race; this is documented.
+
+## Amendment (Stage 2 closeout)
+
+There are two adapter kinds, and the repository reports which one it has in `writeProtection`:
+
+- **Single-writer**: no `compareAndSet`. It is correct only when one repository instance is the
+  sole writer of its namespace.
+- **Atomic**: implements `compareAndSet`. It is required whenever the host permits concurrent
+  writers, and `compareAndSet` must be atomic in the underlying storage.
+
+Removals are not revision-checked in either kind. Tests cover both kinds, including the
+documented last-write-wins limit of a single-writer adapter.
