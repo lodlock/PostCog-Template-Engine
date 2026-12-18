@@ -16,7 +16,7 @@ import {
   resolveTheme,
 } from '@postcog/core';
 import { ComponentRegistry } from '@postcog/components-react-native';
-import { PteRenderer } from '@postcog/renderer-react-native';
+import { PteRenderer, PteDispatchMeta } from '@postcog/renderer-react-native';
 import {
   createInitialMusicState,
   createMusicComponentRegistry,
@@ -144,7 +144,12 @@ export const HostedWorkspaceApp: React.FC<HostedWorkspaceAppProps> = ({
   }, []);
 
   const handleDispatchAction = useCallback(
-    async (binding: ActionBindingSpec, sourceNodeId: string, resolvedTree: ResolvedPresentationTree) => {
+    async (
+      binding: ActionBindingSpec,
+      sourceNodeId: string,
+      resolvedTree: ResolvedPresentationTree,
+      meta: PteDispatchMeta
+    ) => {
       const outcome = await dispatchDeclarativeAction({
         ui: moduleUi,
         hostContext,
@@ -154,6 +159,8 @@ export const HostedWorkspaceApp: React.FC<HostedWorkspaceAppProps> = ({
         sourceNodeId,
         screenId: resolvedTree.activeScreenId,
         state,
+        // The renderer showed the confirmation step for actions that require one.
+        confirmed: meta.confirmed,
       });
 
       if (!outcome.dispatched) {

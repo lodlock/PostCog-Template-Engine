@@ -14,7 +14,7 @@ import {
   ResolvedPresentationTree,
 } from '@postcog/core';
 import { ComponentRegistry } from '@postcog/components-react-native';
-import { PteRenderer } from '@postcog/renderer-react-native';
+import { PteRenderer, PteDispatchMeta } from '@postcog/renderer-react-native';
 import {
   createInitialMusicState,
   createMusicComponentRegistry,
@@ -93,7 +93,12 @@ export const StandaloneMusicApp: React.FC<StandaloneMusicAppProps> = ({
   }, []);
 
   const handleDispatchAction = useCallback(
-    async (binding: ActionBindingSpec, sourceNodeId: string, resolvedTree: ResolvedPresentationTree) => {
+    async (
+      binding: ActionBindingSpec,
+      sourceNodeId: string,
+      resolvedTree: ResolvedPresentationTree,
+      meta: PteDispatchMeta
+    ) => {
       const outcome = await dispatchDeclarativeAction({
         ui,
         hostContext,
@@ -103,6 +108,8 @@ export const StandaloneMusicApp: React.FC<StandaloneMusicAppProps> = ({
         sourceNodeId,
         screenId: resolvedTree.activeScreenId,
         state,
+        // The renderer showed the confirmation step for actions that require one.
+        confirmed: meta.confirmed,
       });
 
       if (!outcome.dispatched) {

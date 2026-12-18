@@ -26,7 +26,7 @@ export const PteHeading: React.FC<PteComponentProps> = ({ node, theme }) => {
     <Text
       testID={`pte-heading-${node.spec.id}`}
       accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'header')}
-      accessibilityLabel={node.spec.accessibility?.label}
+      accessibilityLabel={node.text.accessibilityLabel}
       style={{
         color: resolveToneColor(theme, node.spec.styleRefs?.tone),
         fontFamily: theme.typography.fontFamilySans,
@@ -35,7 +35,7 @@ export const PteHeading: React.FC<PteComponentProps> = ({ node, theme }) => {
         fontWeight: theme.typography.weights.bold,
       }}
     >
-      {node.resolvedText ?? node.spec.props?.label ?? ''}
+      {node.resolvedText ?? node.text.label ?? ''}
     </Text>
   );
 };
@@ -45,7 +45,7 @@ export const PteText: React.FC<PteComponentProps> = ({ node, theme }) => {
     <Text
       testID={`pte-text-${node.spec.id}`}
       accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'text')}
-      accessibilityLabel={node.spec.accessibility?.label}
+      accessibilityLabel={node.text.accessibilityLabel}
       style={{
         color: resolveToneColor(theme, node.spec.styleRefs?.tone),
         fontFamily: theme.typography.fontFamilySans,
@@ -54,7 +54,7 @@ export const PteText: React.FC<PteComponentProps> = ({ node, theme }) => {
         fontWeight: theme.typography.weights.regular,
       }}
     >
-      {node.resolvedText ?? node.spec.props?.label ?? ''}
+      {node.resolvedText ?? node.text.label ?? ''}
     </Text>
   );
 };
@@ -76,13 +76,13 @@ export const PteStatusIndicator: React.FC<PteComponentProps> = ({ node, theme })
     }
   })();
 
-  const message = node.resolvedText ?? node.spec.props?.label ?? 'Idle';
+  const message = node.resolvedText ?? node.text.label ?? 'Idle';
 
   return (
     <View
       testID={`pte-status-${node.spec.id}`}
       accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'summary')}
-      accessibilityLabel={node.spec.accessibility?.label ?? `${tone}: ${message}`}
+      accessibilityLabel={node.text.accessibilityLabel ?? `${tone}: ${message}`}
       accessibilityLiveRegion={node.spec.accessibility?.liveRegion ?? 'polite'}
       style={{
         backgroundColor: badge.bg,
@@ -107,7 +107,7 @@ export const PteStatusIndicator: React.FC<PteComponentProps> = ({ node, theme })
         {badge.glyph}
       </Text>
       <View style={{ flex: 1 }}>
-        {node.spec.props?.label ? (
+        {node.text.label ? (
           <Text
             style={{
               color: theme.colors.textSecondary,
@@ -116,7 +116,7 @@ export const PteStatusIndicator: React.FC<PteComponentProps> = ({ node, theme })
               fontWeight: theme.typography.weights.semibold,
             }}
           >
-            {node.spec.props.label}
+            {node.text.label}
           </Text>
         ) : null}
         <Text

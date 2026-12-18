@@ -24,9 +24,10 @@ export const PteShellView: React.FC<PteShellViewProps> = ({
   children,
 }) => {
   const minTouch = resolveMinTouchTarget(theme);
-  const shellTitle = ui.shell?.title ?? ui.title;
-  const shellSubtitle = ui.shell?.subtitle ?? ui.description;
-  const headerActions = ui.shell?.headerActions ?? [];
+  const t = resolvedTree.translator;
+  const shellTitle = resolvedTree.shell?.title ?? t.t(ui.titleKey, ui.title) ?? ui.title;
+  const shellSubtitle = resolvedTree.shell ? resolvedTree.shell.subtitle : t.t(ui.descriptionKey, ui.description);
+  const headerActions = resolvedTree.shell?.headerActions ?? [];
   const navStyle = ui.shell?.navigationStyle ?? 'tabs';
   const showTabs = navStyle !== 'none' && resolvedTree.visibleTabs.length > 0;
 
@@ -38,6 +39,8 @@ export const PteShellView: React.FC<PteShellViewProps> = ({
         backgroundColor: theme.colors.canvas,
       }}
     >
+      {/* Standalone only: hosts render their own outer navigation from tree.visibleTabs and
+          tree.navigationGroups. */}
       <View
         testID="pte-shell-header"
         style={{
@@ -93,7 +96,7 @@ export const PteShellView: React.FC<PteShellViewProps> = ({
                   testID={`pte-shell-action-${item.id}`}
                   accessibilityRole="button"
                   accessibilityLabel={item.label}
-                  onPress={() => callbacks.onDispatchAction(item.action, item.id)}
+                  onPress={() => callbacks.onDispatchAction(item.spec.action, item.id)}
                   style={{
                     minHeight: minTouch,
                     paddingHorizontal: theme.spacing.md,
@@ -138,7 +141,7 @@ export const PteShellView: React.FC<PteShellViewProps> = ({
                   key={tab.id}
                   testID={`pte-shell-tab-${tab.id}`}
                   accessibilityRole="tab"
-                  accessibilityLabel={tab.label}
+                  accessibilityLabel={tab.badge !== undefined ? `${tab.label}, ${tab.badge}` : tab.label}
                   accessibilityState={{ selected }}
                   onPress={() => callbacks.onSelectScreen(tab.screenId)}
                   style={{
@@ -159,6 +162,7 @@ export const PteShellView: React.FC<PteShellViewProps> = ({
                     }}
                   >
                     {tab.label}
+                    {tab.badge !== undefined ? ` (${tab.badge})` : ''}
                   </Text>
                 </Pressable>
               );

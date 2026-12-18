@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import {
   buildCardSurfaceStyle,
   mapAccessibilityRole,
@@ -14,13 +14,12 @@ import { PteComponentProps } from '../types';
 export const PteScreen: React.FC<PteComponentProps> = ({ node, theme, renderChildren }) => {
   const maxWidth = node.spec.responsive?.maxContentWidth;
   return (
-    <ScrollView
+    // A plain View: the renderer (or the host) owns the single vertical scroll container
+    // (PTE-AUD-010), so a nested `screen` node never creates a second ScrollView.
+    <View
       testID={`pte-screen-${node.spec.id}`}
       style={{
-        flex: 1,
         backgroundColor: resolveSurfaceColor(theme, node.spec.styleRefs?.surface, theme.colors.canvas),
-      }}
-      contentContainerStyle={{
         padding: resolveSpacing(theme, node.spec.styleRefs?.padding, theme.spacing.lg),
         alignItems: maxWidth ? 'center' : 'stretch',
       }}
@@ -34,11 +33,52 @@ export const PteScreen: React.FC<PteComponentProps> = ({ node, theme, renderChil
       >
         {renderChildren(node.children)}
       </View>
-    </ScrollView>
+    </View>
   );
 };
 
-export const PteVStack: React.FC<PteComponentProps> = ({ node, theme, renderChildren }) => {
+/** Width classes for responsive.columns. Compact covers narrow phones (< 600 dp). */
+export function resolveWidthClass(width: number): 'compact' | 'regular' | 'expanded' {
+  if (width < 600) return 'compact';
+  if (width < 840) return 'regular';
+  return 'expanded';
+}
+
+/**
+ * Number of columns for a container (PTE-AUD-012). Compact defaults to 1 so narrow Android
+ * displays never get squeezed multi-column rows; larger classes inherit the next smaller value.
+ */
+export function resolveColumnCount(columns: { compact?: number; regular?: number; expanded?: number } | undefined, width: number): number {
+  if (!columns) return 1;
+  const cls = resolveWidthClass(width);
+  const compact = columns.compact ?? 1;
+  const regular = columns.regular ?? compact;
+  const expanded = columns.expanded ?? regular;
+  return Math.max(1, cls === 'compact' ? compact : cls === 'regular' ? regular : expanded);
+}
+
+const PteColumnGrid: React.FC<PteComponentProps & { count: number }> = ({ node, theme, renderChildren, count }) => {
+  const gap = resolveSpacing(theme, node.spec.styleRefs?.gap, theme.spacing.sm);
+  const visible = node.children.filter((c) => c.visible);
+  return (
+    <View
+      testID={`pte-grid-${node.spec.id}`}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -gap / 2 }}
+    >
+      {visible.map((child) => (
+        <View key={child.spec.id} style={{ width: `${100 / count}%`, paddingHorizontal: gap / 2, paddingBottom: gap }}>
+          {renderChildren([child])}
+        </View>
+      ))}
+    </View>
+  );
+};
+
+export const PteVStack: React.FC<PteComponentProps> = (props) => {
+  const { node, theme, renderChildren } = props;
+  const { width } = useWindowDimensions();
+  const columns = resolveColumnCount(node.spec.responsive?.columns, width);
+  if (columns > 1) return <PteColumnGrid {...props} count={columns} />;
   return (
     <View
       testID={`pte-vstack-${node.spec.id}`}
@@ -56,10 +96,15 @@ export const PteVStack: React.FC<PteComponentProps> = ({ node, theme, renderChil
   );
 };
 
-export const PteHStack: React.FC<PteComponentProps> = ({ node, theme, renderChildren }) => {
+export const PteHStack: React.FC<PteComponentProps> = (props) => {
+  const { node, theme, renderChildren } = props;
   const { width } = useWindowDimensions();
+  if (node.spec.responsive?.columns) {
+    const columns = resolveColumnCount(node.spec.responsive.columns, width);
+    return <PteColumnGrid {...props} count={columns} />;
+  }
   const stackVertical =
-    width < 480 && node.spec.responsive?.compactStackDirection === 'vertical';
+    resolveWidthClass(width) === 'compact' && width < 480 && node.spec.responsive?.compactStackDirection === 'vertical';
 
   return (
     <View
@@ -85,7 +130,7 @@ export const PteSection: React.FC<PteComponentProps> = ({ node, theme, renderChi
     <View
       testID={`pte-section-${node.spec.id}`}
       accessible={false}
-      accessibilityLabel={node.spec.accessibility?.label ?? node.spec.props?.label}
+      accessibilityLabel={node.text.accessibilityLabel ?? node.text.label}
       style={{
         backgroundColor: resolveSurfaceColor(theme, node.spec.styleRefs?.surface, theme.colors.surface),
         borderColor: theme.colors.border,
@@ -99,7 +144,7 @@ export const PteSection: React.FC<PteComponentProps> = ({ node, theme, renderChi
         gap: resolveSpacing(theme, node.spec.styleRefs?.gap, theme.spacing.sm),
       }}
     >
-      {node.spec.props?.label ? (
+      {node.text.label ? (
         <Text
           accessibilityRole="header"
           style={{
@@ -110,10 +155,10 @@ export const PteSection: React.FC<PteComponentProps> = ({ node, theme, renderChi
             fontWeight: theme.typography.weights.semibold,
           }}
         >
-          {node.spec.props.label}
+          {node.text.label}
         </Text>
       ) : null}
-      {node.spec.props?.helperText ? (
+      {node.text.helperText ? (
         <Text
           style={{
             color: theme.colors.textSecondary,
@@ -122,7 +167,7 @@ export const PteSection: React.FC<PteComponentProps> = ({ node, theme, renderChi
             lineHeight: theme.typography.lineHeights.xs,
           }}
         >
-          {node.spec.props.helperText}
+          {node.text.helperText}
         </Text>
       ) : null}
       {renderChildren(node.children)}
@@ -140,7 +185,7 @@ export const PteCard: React.FC<PteComponentProps> = ({ node, theme, renderChildr
         gap: resolveSpacing(theme, node.spec.styleRefs?.gap, theme.spacing.sm),
       }}
     >
-      {node.spec.props?.label ? (
+      {node.text.label ? (
         <Text
           accessibilityRole="header"
           style={{
@@ -151,7 +196,7 @@ export const PteCard: React.FC<PteComponentProps> = ({ node, theme, renderChildr
             fontWeight: theme.typography.weights.semibold,
           }}
         >
-          {node.spec.props.label}
+          {node.text.label}
         </Text>
       ) : null}
       {renderChildren(node.children)}
@@ -181,7 +226,7 @@ export const PteCollapsiblePanel: React.FC<PteComponentProps> = ({
   const [focused, setFocused] = useState(false);
   const panelTokens = theme.components.panel;
   const minTouch = resolveMinTouchTarget(theme);
-  const title = node.spec.props?.label ?? node.spec.accessibility?.label ?? node.spec.id;
+  const title = node.text.label ?? node.text.accessibilityLabel ?? node.spec.id;
   const expanded = !node.collapsed;
 
   return (
@@ -198,8 +243,9 @@ export const PteCollapsiblePanel: React.FC<PteComponentProps> = ({
       <Pressable
         testID={`pte-panel-toggle-${node.spec.id}`}
         accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'button')}
-        accessibilityLabel={`${title}, ${expanded ? 'expanded' : 'collapsed'}`}
-        accessibilityHint={node.spec.accessibility?.hint ?? 'Double tap to expand or collapse section'}
+        // State is conveyed once, through accessibilityState (PTE-AUD-028).
+        accessibilityLabel={title}
+        accessibilityHint={node.text.accessibilityHint ?? 'Double tap to expand or collapse section'}
         accessibilityState={{ expanded }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -227,6 +273,8 @@ export const PteCollapsiblePanel: React.FC<PteComponentProps> = ({
           {title}
         </Text>
         <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no"
           style={{
             color: theme.colors.accent,
             fontFamily: theme.typography.fontFamilyMono,
@@ -256,7 +304,9 @@ export const PteCollapsiblePanel: React.FC<PteComponentProps> = ({
 };
 
 export const PteTabs: React.FC<PteComponentProps> = ({ node, theme, callbacks }) => {
-  const items = node.spec.props?.tabItems ?? [];
+  // Localized items; selecting one asks the renderer, which defers to the host's
+  // onSelectScreen when supplied, so hosts keep ownership of outer navigation.
+  const items = node.tabItems ?? node.spec.props?.tabItems ?? [];
   const tabsTokens = theme.components.tabs;
   const minTouch = resolveMinTouchTarget(theme);
 
