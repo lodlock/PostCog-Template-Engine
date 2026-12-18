@@ -63,6 +63,19 @@ a clean consumer and checks runtime and type consumption.
 - **Performance.** Unchanged nodes keep their identity between resolutions, so a keystroke
   re-renders only the edited field and its ancestors. Custom components must render from their
   `node` (`boundValue`, `text`, `options`) and use `callbacks.state` only inside event handlers.
+- **Slider drag (Stage 3A).** The track responds to touch through React Native's responder
+  props.
+  - A horizontal movement of 8 dp or more that is clearly horizontal captures the drag, and the
+    grant blocks the native scroll view for the rest of it. A vertical movement is left to the
+    scroll view.
+  - While dragging, the quantized value is a local draft that is shown and announced but not
+    committed. Release commits it once through `onStateChange`, and only if it changed.
+  - A tap commits the tapped position.
+  - Termination, or a change to disabled or read-only, discards the draft without committing.
+  - An external value change during a drag does not interrupt it.
+  - Right-to-left layouts mirror the track.
+  - TalkBack adjust actions and the plus and minus buttons are unchanged.
+  - Native behaviour has not been verified on a device yet (Stage 3C).
 - **Narrow displays.** `responsive.columns` defaults to one column below 600 dp; rows with
   `compactStackDirection: "vertical"` stack below 480 dp; long option lists render vertically.
 

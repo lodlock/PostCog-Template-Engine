@@ -673,6 +673,9 @@
         "sensitive": {
           "type": "boolean"
         },
+        "readOnly": {
+          "type": "boolean"
+        },
         "options": {
           "type": "array",
           "items": {

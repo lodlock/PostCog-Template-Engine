@@ -1,5 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, Switch, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  GestureResponderEvent,
+  I18nManager,
+  LayoutChangeEvent,
+  Pressable,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  decideAxis,
+  fractionOfValue,
+  quantize,
+  SLIDER_TAP_SLOP,
+  SliderAxis,
+  valueFromX,
+} from '../slider-gesture';
 import {
   buildHelperTextStyle,
   buildLabelTextStyle,
@@ -140,7 +157,7 @@ const PteTextInputBase: React.FC<SharedInputProps> = ({
       <TextInput
         testID={`pte-input-${node.spec.id}`}
         value={numeric && draft !== null ? draft : stringVal}
-        editable={!disabled}
+        editable={!disabled && node.readOnly !== true}
         multiline={multiline && !sensitive}
         numberOfLines={multiline && !sensitive ? rows : 1}
         keyboardType={numeric ? 'decimal-pad' : 'default'}
@@ -249,7 +266,7 @@ export const PteToggle: React.FC<PteComponentProps> = ({ node, theme, callbacks 
       <Switch
         testID={`pte-switch-${node.spec.id}`}
         value={checked}
-        disabled={disabled}
+        disabled={disabled || node.readOnly === true}
         accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'switch')}
         accessibilityLabel={node.text.accessibilityLabel ?? label}
         accessibilityHint={node.text.accessibilityHint}
@@ -296,12 +313,12 @@ export const PteSelect: React.FC<PteComponentProps> = ({ node, theme, callbacks 
             <Pressable
               key={option.value}
               testID={`pte-select-opt-${node.spec.id}-${option.value}`}
-              disabled={disabled}
+              disabled={disabled || node.readOnly === true}
               accessibilityRole="radio"
               accessibilityLabel={option.label}
               accessibilityState={{ checked: isSelected, disabled }}
               onPress={() => {
-                if (!disabled) {
+                if (!disabled && node.readOnly !== true) {
                   callbacks.onStateChange(stateKey, option.value);
                 }
               }}
@@ -341,6 +358,32 @@ export const PteSelect: React.FC<PteComponentProps> = ({ node, theme, callbacks 
   );
 };
 
+interface SliderTouch {
+  /** Touch position relative to the track at touch start (`locationX`). */
+  startX: number;
+  startPageX: number;
+  startPageY: number;
+  /** Largest movement on either axis so far (dp). */
+  maxMove: number;
+  axis: SliderAxis;
+  /** True once this slider became the responder (a horizontal drag). */
+  granted: boolean;
+}
+
+/**
+ * Slider with plus and minus buttons, TalkBack adjust actions and (Stage 3A) a drag gesture on
+ * the track. Drag contract:
+ * - a horizontal movement past SLIDER_AXIS_SLOP captures the gesture
+ *   (`onMoveShouldSetResponderCapture`); `onResponderGrant` returns true so a native scroll
+ *   view cannot take the gesture over; a vertical movement is never captured;
+ * - while dragging, the quantized value is a local draft (shown and announced) and nothing is
+ *   committed; release commits once through `onStateChange` when the value changed;
+ * - termination (the system or another responder takes the touch) and a change to disabled or
+ *   read-only discard the draft and commit nothing; the shown value returns to the bound value;
+ * - a tap (movement at most SLIDER_TAP_SLOP, never captured) commits the tapped position;
+ * - an external value change during a drag does not interrupt it: the draft stays and release
+ *   commits the gesture's position; a cancelled drag shows the latest bound value.
+ */
 export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks }) => {
   const minTouch = resolveMinTouchTarget(theme);
   const field = node.spec.field;
@@ -351,12 +394,57 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
   const raw = node.boundValue;
   const current = typeof raw === 'number' && Number.isFinite(raw) ? raw : min;
   const disabled = !node.enabled;
+  const readOnly = node.readOnly === true;
+  const inactive = disabled || readOnly;
   const label = node.text.label ?? stateKey;
   const unit = node.spec.props?.unit ?? '';
 
-  const clampStep = (next: number): number => {
-    const clamped = Math.min(max, Math.max(min, next));
-    return Number(clamped.toFixed(4));
+  const [draft, setDraft] = useState<number | undefined>(undefined);
+  const touch = useRef<SliderTouch | null>(null);
+  const trackWidth = useRef(0);
+  // Event handlers read the latest values from here, so several events between renders agree.
+  const live = useRef({ inactive, min, max, step, current, stateKey });
+  live.current = { inactive, min, max, step, current, stateKey };
+
+  // Disabling or making the control read-only aborts a gesture in progress.
+  useEffect(() => {
+    if (inactive) {
+      touch.current = null;
+      setDraft(undefined);
+    }
+  }, [inactive]);
+
+  const shown = draft ?? current;
+  const fraction = fractionOfValue(shown, min, max);
+
+  const cancelGesture = (): void => {
+    touch.current = null;
+    setDraft(undefined);
+  };
+  const commit = (value: number | undefined): void => {
+    const l = live.current;
+    if (value === undefined || l.inactive) return;
+    if (value !== l.current) callbacks.onStateChange(l.stateKey, value);
+  };
+  const stepBy = (direction: 1 | -1): void => {
+    const l = live.current;
+    if (l.inactive) return;
+    cancelGesture();
+    commit(quantize(l.current + direction * l.step, l.min, l.max, l.step));
+  };
+  const valueAt = (x: number): number | undefined => {
+    const l = live.current;
+    return valueFromX(x, trackWidth.current, l.min, l.max, l.step, I18nManager.isRTL);
+  };
+  const dragX = (t: SliderTouch, event: GestureResponderEvent): number =>
+    t.startX + (event.nativeEvent.pageX - t.startPageX);
+  const shouldCapture = (event: GestureResponderEvent): boolean => {
+    const t = touch.current;
+    if (!t || live.current.inactive) return false;
+    if (t.axis === 'undecided') {
+      t.axis = decideAxis(event.nativeEvent.pageX - t.startPageX, event.nativeEvent.pageY - t.startPageY);
+    }
+    return t.axis === 'horizontal';
   };
 
   return (
@@ -364,20 +452,20 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
       testID={`pte-slider-${node.spec.id}`}
       accessibilityRole={mapAccessibilityRole(node.spec.accessibility?.role, 'adjustable')}
       accessibilityLabel={node.text.accessibilityLabel ?? label}
-      accessibilityValue={{ min, max, now: current, text: `${current}${unit}` }}
+      accessibilityValue={{ min, max, now: shown, text: `${shown}${unit}` }}
       accessibilityState={{ disabled }}
-      // PTE-AUD-021: TalkBack swipe up/down adjusts the value.
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      // PTE-AUD-021: TalkBack swipe up/down adjusts the value. Read-only sliders offer no actions.
+      accessibilityActions={readOnly ? [] : [{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(event: { nativeEvent: { actionName: string } }) => {
-        if (disabled) return;
-        if (event.nativeEvent.actionName === 'increment') callbacks.onStateChange(stateKey, clampStep(current + step));
-        if (event.nativeEvent.actionName === 'decrement') callbacks.onStateChange(stateKey, clampStep(current - step));
+        if (event.nativeEvent.actionName === 'increment') stepBy(1);
+        if (event.nativeEvent.actionName === 'decrement') stepBy(-1);
       }}
       style={{ marginBottom: theme.spacing.xs }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={buildLabelTextStyle(theme)}>{label}</Text>
         <Text
+          testID={`pte-slider-value-${node.spec.id}`}
           style={{
             color: theme.colors.accent,
             fontFamily: theme.typography.fontFamilyMono,
@@ -385,17 +473,17 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
             fontWeight: theme.typography.weights.semibold,
           }}
         >
-          {current}
+          {shown}
           {unit}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
         <Pressable
           testID={`pte-slider-dec-${node.spec.id}`}
-          disabled={disabled || current <= min}
+          disabled={inactive || current <= min}
           accessibilityRole="button"
           accessibilityLabel={callbacks.translate('pte.slider.decrease', 'Decrease {label}', { label })}
-          onPress={() => callbacks.onStateChange(stateKey, clampStep(current - step))}
+          onPress={() => stepBy(-1)}
           style={{
             minWidth: minTouch,
             minHeight: minTouch,
@@ -413,29 +501,108 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
         </Pressable>
 
         <View
-          style={{
-            flex: 1,
-            height: 8,
-            borderRadius: theme.borders.radii.pill,
-            backgroundColor: theme.colors.surfaceMuted,
-            overflow: 'hidden',
+          testID={`pte-slider-track-${node.spec.id}`}
+          // The track's touch area is the full minimum touch height; the bar is drawn inside it.
+          style={{ flex: 1, height: minTouch, justifyContent: 'center' }}
+          onLayout={(event: LayoutChangeEvent) => {
+            trackWidth.current = event.nativeEvent.layout.width;
           }}
+          onTouchStart={(event: GestureResponderEvent) => {
+            if (live.current.inactive) {
+              touch.current = null;
+              return;
+            }
+            const n = event.nativeEvent;
+            touch.current = { startX: n.locationX, startPageX: n.pageX, startPageY: n.pageY, maxMove: 0, axis: 'undecided', granted: false };
+          }}
+          onTouchMove={(event: GestureResponderEvent) => {
+            const t = touch.current;
+            if (!t || t.granted) return;
+            const dx = event.nativeEvent.pageX - t.startPageX;
+            const dy = event.nativeEvent.pageY - t.startPageY;
+            t.maxMove = Math.max(t.maxMove, Math.abs(dx), Math.abs(dy));
+            if (t.axis === 'undecided') t.axis = decideAxis(dx, dy);
+          }}
+          onTouchEnd={() => {
+            const t = touch.current;
+            // A captured drag ends in onResponderRelease.
+            if (!t || t.granted) return;
+            touch.current = null;
+            if (live.current.inactive || t.axis !== 'undecided' || t.maxMove > SLIDER_TAP_SLOP) return;
+            commit(valueAt(t.startX));
+          }}
+          onTouchCancel={() => {
+            if (touch.current && !touch.current.granted) touch.current = null;
+          }}
+          onStartShouldSetResponder={() => false}
+          onMoveShouldSetResponderCapture={shouldCapture}
+          onMoveShouldSetResponder={shouldCapture}
+          onResponderGrant={(event: GestureResponderEvent) => {
+            const t = touch.current;
+            if (!t || live.current.inactive) return false;
+            t.granted = true;
+            setDraft(valueAt(dragX(t, event)));
+            // Block the native responder (an Android ScrollView) for the rest of this drag.
+            return true;
+          }}
+          onResponderMove={(event: GestureResponderEvent) => {
+            const t = touch.current;
+            if (!t || !t.granted) return;
+            if (live.current.inactive) {
+              cancelGesture();
+              return;
+            }
+            const next = valueAt(dragX(t, event));
+            if (next !== undefined) setDraft(next);
+          }}
+          onResponderRelease={(event: GestureResponderEvent) => {
+            const t = touch.current;
+            touch.current = null;
+            setDraft(undefined);
+            if (t && t.granted) commit(valueAt(dragX(t, event)));
+          }}
+          onResponderTerminationRequest={() => !(touch.current?.granted && !live.current.inactive)}
+          onResponderTerminate={cancelGesture}
         >
           <View
             style={{
-              width: `${Math.min(100, Math.max(0, ((current - min) / (max - min || 1)) * 100))}%`,
-              height: '100%',
-              backgroundColor: disabled ? theme.colors.disabledText : theme.colors.accent,
+              height: 8,
+              borderRadius: theme.borders.radii.pill,
+              backgroundColor: theme.colors.surfaceMuted,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+            }}
+          >
+            <View
+              testID={`pte-slider-fill-${node.spec.id}`}
+              style={{
+                width: `${fraction * 100}%`,
+                height: '100%',
+                backgroundColor: inactive ? theme.colors.disabledText : theme.colors.accent,
+              }}
+            />
+          </View>
+          <View
+            testID={`pte-slider-thumb-${node.spec.id}`}
+            style={{
+              position: 'absolute',
+              start: `${fraction * 100}%`,
+              marginStart: -10,
+              width: 20,
+              height: 20,
+              borderRadius: theme.borders.radii.pill,
+              backgroundColor: inactive ? theme.colors.disabledText : theme.colors.accent,
+              pointerEvents: 'none',
             }}
           />
         </View>
 
         <Pressable
           testID={`pte-slider-inc-${node.spec.id}`}
-          disabled={disabled || current >= max}
+          disabled={inactive || current >= max}
           accessibilityRole="button"
           accessibilityLabel={callbacks.translate('pte.slider.increase', 'Increase {label}', { label })}
-          onPress={() => callbacks.onStateChange(stateKey, clampStep(current + step))}
+          onPress={() => stepBy(1)}
           style={{
             minWidth: minTouch,
             minHeight: minTouch,

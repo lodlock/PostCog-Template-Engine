@@ -332,6 +332,7 @@ export const POSTCOG_UI_JSON_SCHEMA = {
         minLength: { type: 'integer', minimum: 0 },
         maxLength: { type: 'integer', minimum: 1 },
         sensitive: { type: 'boolean' },
+        readOnly: { type: 'boolean' },
         options: {
           type: 'array',
           items: selectOptionSchema,

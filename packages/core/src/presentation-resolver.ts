@@ -106,6 +106,8 @@ export interface ResolvedNode {
   /** Forced visible/expanded by `revealNodeIds` (validation recovery). */
   revealed: boolean;
   enabled: boolean;
+  /** 1.1: `field.readOnly` — shown and announced, not editable by the user. */
+  readOnly?: boolean;
   disabledByReason?: 'condition' | 'capability-unsupported' | 'capability-unauthorized' | 'degraded';
   collapsed: boolean;
   /** Effective input semantics for a bound field node. */
@@ -758,6 +760,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       degradedReasons: degradedInfo?.reasons,
       revealed,
       enabled,
+      ...(node.field?.readOnly === true ? { readOnly: true } : {}),
       disabledByReason,
       collapsed,
       input,

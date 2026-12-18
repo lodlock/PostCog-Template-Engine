@@ -56,3 +56,16 @@ export const Pressable: React.FC<Record<string, unknown>> = ({ children, style, 
 
 export const Switch: React.FC<Record<string, unknown>> = (props) =>
   React.createElement('RNSwitch', props);
+
+/** Mirrors React Native's I18nManager constants; tests switch `isRTL` with setTestRTL. */
+export const I18nManager = {
+  isRTL: false,
+  doLeftAndRightSwapInRTL: true,
+  allowRTL: (_allow: boolean): void => {},
+  forceRTL: (_force: boolean): void => {},
+  swapLeftAndRightInRTL: (_swap: boolean): void => {},
+};
+
+export function setTestRTL(rtl: boolean): void {
+  I18nManager.isRTL = rtl;
+}

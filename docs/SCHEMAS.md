@@ -36,6 +36,7 @@ Added in 1.1 (all optional):
 | node `displayWhen` | Presentation-only condition (hides without making the value irrelevant). |
 | node `customProps` | Typed properties for custom components, checked against host-registered prop schemas (`componentPropSchemas`). |
 | field `optionsSource` | Options supplied at runtime by the host (`optionSources`); a missing source reports `OPTION_SOURCE_MISSING`. |
+| field `readOnly` | 1.1 (Stage 3A). The value is shown and announced but the user cannot change it; unlike a disabled field it is not greyed out. Text inputs are not editable, toggles and options do not respond, and a slider offers no drag, tap, buttons or adjust actions. A change to read-only during a slider drag discards the drag. The host can still set the value. |
 | `props.icon` (`ResourceRef {kind: icon|image|asset, id}`) | Typed resource reference; the host maps ids to resources. Never a URL. |
 | confirmation `confirmLabel`, `cancelLabel` | Button text for the confirmation step. |
 

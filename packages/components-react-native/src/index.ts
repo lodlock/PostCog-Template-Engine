@@ -5,3 +5,4 @@ export * from './registry';
 export * from './primitives/layout';
 export * from './primitives/typography';
 export * from './primitives/controls';
+export * from './slider-gesture';

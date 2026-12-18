@@ -118,6 +118,11 @@ export interface FieldBindingSpec {
   /** 1.1: id of a host-supplied runtime option list (see ResolvePresentationOptions.optionSources). */
   optionsSource?: string;
   sensitive?: boolean;
+  /**
+   * 1.1 (Stage 3A): the value is shown and announced but cannot be changed by the user. Unlike a
+   * disabled control, a read-only control is not greyed out. Hosts can still set the value.
+   */
+  readOnly?: boolean;
 }
 
 export interface ActionConfirmationSpec {

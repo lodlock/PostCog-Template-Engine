@@ -27,7 +27,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: [path.resolve(__dirname, 'tests/helpers/silence-known-warnings.ts')],
-    include: ['tests/renderer-react-native.test.tsx', 'tests/standalone-and-hosted.test.tsx', 'tests/stage2/**/*.test.tsx', 'tests/audit/renderer.audit.tsx'],
+    include: ['tests/renderer-react-native.test.tsx', 'tests/standalone-and-hosted.test.tsx', 'tests/stage2/**/*.test.tsx', 'tests/stage3/**/*.test.tsx', 'tests/audit/renderer.audit.tsx'],
     server: { deps: { inline: [/react/] } },
   },
 });
