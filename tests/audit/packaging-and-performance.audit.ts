@@ -117,7 +117,10 @@ describe('AUD-PRF-01 characterization: large-template cost and cache growth (des
       themeCatalogAfter200DistinctImports: catalogSize,
     };
     console.log('[PTE_AUDIT_BENCHMARK]', JSON.stringify(report));
-    // Unbounded catalog growth: each distinct imported theme id is retained forever.
-    expect(catalogSize).toBe(201);
+    // SUPERSEDED (Stage 2, PTE-AUD-031). Original audit characterization, kept for history:
+    //   "Unbounded catalog growth: each distinct imported theme id is retained forever."
+    //   expect(catalogSize).toBe(201);
+    // Replacement expectation: imported themes are bounded (default 32) next to the built-in default.
+    expect(catalogSize).toBe(1 + 32);
   });
 });

@@ -34,7 +34,9 @@ export type DiagnosticCode =
   | 'CAPABILITY_MISSING'
   | 'CAPABILITY_UNAUTHORIZED'
   | 'VALIDATION_FAILED'
-  | 'INVALID_IMPORT_PRESERVED_ACTIVE';
+  | 'INVALID_IMPORT_PRESERVED_ACTIVE'
+  | 'THEME_ID_RESERVED'
+  | 'THEME_CATALOG_FULL';
 
 export interface PteDiagnostic {
   code: DiagnosticCode;
