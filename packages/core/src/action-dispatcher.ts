@@ -320,6 +320,15 @@ export async function dispatchDeclarativeAction(
     optionSources: options.optionSources ?? resolvedTree.optionSources,
   });
 
+  if (!snapshot.availability.available) {
+    return refuse(
+      diagnostics,
+      'UI_UNAVAILABLE',
+      '$.requiredCapabilities',
+      'The definition requires capabilities this host does not grant; its actions are unavailable.'
+    );
+  }
+
   // Locate the declared binding of the source control.
   let declared: ActionBindingSpec | undefined;
   const headerAction = (ui.shell?.headerActions ?? []).find((h) => h.id === sourceNodeId);

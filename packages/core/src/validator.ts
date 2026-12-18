@@ -321,6 +321,16 @@ function inspectUiSemantics(
     registerId(node.id, `${path}.id`);
 
     validateCustomProps(node, path, options, diagnostics);
+    if (node.customization?.optional !== undefined) {
+      diagnostics.push(
+        createDiagnostic(
+          'DEPRECATED_FIELD',
+          'warning',
+          `${path}.customization.optional`,
+          'customization.optional is deprecated; use customization.hideable (treated as an alias when hideable is absent).'
+        )
+      );
+    }
     if (node.type.startsWith('pte:') && !hasDegradedMarker(node)) {
       diagnostics.push(
         createDiagnostic(

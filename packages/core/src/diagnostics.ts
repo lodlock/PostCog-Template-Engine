@@ -63,7 +63,10 @@ export type DiagnosticCode =
   | 'THEME_SELECTION_IGNORED'
   | 'THEME_NOT_FOUND'
   | 'MISSING_TRANSLATION'
-  | 'OPTION_SOURCE_MISSING';
+  | 'OPTION_SOURCE_MISSING'
+  | 'UI_UNAVAILABLE'
+  | 'DEPRECATED_FIELD'
+  | 'DEFINITION_THEME_IGNORED';
 
 export interface PteDiagnostic {
   code: DiagnosticCode;

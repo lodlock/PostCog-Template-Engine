@@ -28,6 +28,12 @@ export interface ResolveThemeOptions {
   uiCustomizationPolicy?: UiCustomizationPolicySpec;
   appId?: string;
   moduleId?: string;
+  /**
+   * The UI definition's `defaults.themeId` (PTE-AUD-012). In standalone mode, when no
+   * applicationTheme is passed, the catalog theme with this id is used as the application
+   * layer. In hosted mode it is ignored with a diagnostic: a module never replaces the host theme.
+   */
+  definitionThemeId?: string;
 }
 
 export interface ThemeSelectionInfo {
@@ -807,14 +813,34 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
   const baseline = createBuiltinResolvedTheme(appearance);
   const resolved = createBuiltinResolvedTheme(appearance);
 
-  // Layer 2: Application-provided defaults
-  if (options.applicationTheme) {
-    const chain = collectInheritanceChain(options.applicationTheme, catalog, diagnostics);
+  // Layer 2: Application-provided defaults (or the definition's preferred theme, standalone only)
+  let applicationTheme = options.applicationTheme;
+  if (options.definitionThemeId !== undefined && !applicationTheme) {
+    const preferred = getOwn(catalog, options.definitionThemeId);
+    if (options.hostContext.mode === 'hosted') {
+      diagnostics.push(
+        createDiagnostic(
+          'DEFINITION_THEME_IGNORED',
+          'warning',
+          '$.defaults.themeId',
+          'A hosted definition cannot select the theme; the host theme applies.'
+        )
+      );
+    } else if (!preferred) {
+      diagnostics.push(
+        createDiagnostic('THEME_NOT_FOUND', 'warning', '$.defaults.themeId', `Preferred theme "${options.definitionThemeId}" is not in the catalog.`)
+      );
+    } else {
+      applicationTheme = preferred;
+    }
+  }
+  if (applicationTheme) {
+    const chain = collectInheritanceChain(applicationTheme, catalog, diagnostics);
     for (const item of chain) {
       applyPartialAppearance(resolved, item.appearances[appearance], `$.applicationTheme(${item.id})`, diagnostics);
     }
-    resolved.themeId = options.applicationTheme.id;
-    resolved.themeName = options.applicationTheme.name;
+    resolved.themeId = applicationTheme.id;
+    resolved.themeName = applicationTheme.name;
   }
 
   // Layer 3: Active host theme

@@ -47,6 +47,28 @@ export interface ResolvedTabItem {
   screenId: string;
 }
 
+/** A navigation group exposed to the host (PTE-AUD-012). The host owns the outer navigation. */
+export interface ResolvedNavigationGroup {
+  id: string;
+  label: string;
+  /** Screens of the group visible in this presentation mode. */
+  screenIds: string[];
+  /** From the user's navigationPreferences.collapsedGroupIds. */
+  collapsed: boolean;
+}
+
+export interface ResolvedTab extends TabItemSpec {
+  /** Value of `badgeBinding` from state (numbers and non-empty strings only). */
+  badge?: string | number;
+}
+
+/** Whether the definition can operate with the host's capabilities (root requiredCapabilities). */
+export interface ResolvedAvailability {
+  available: boolean;
+  missingCapabilities: string[];
+  unauthorizedCapabilities: string[];
+}
+
 export interface ResolvedShell {
   id: string;
   title: string;
@@ -137,7 +159,13 @@ export interface ResolvedPresentationTree {
   presentationMode: PresentationMode;
   activeScreenId: string;
   /** Tabs visible in this presentation mode, with localized labels. */
-  visibleTabs: TabItemSpec[];
+  visibleTabs: ResolvedTab[];
+  /** Navigation groups with visible screens; empty when the definition declares none. */
+  navigationGroups: ResolvedNavigationGroup[];
+  /** Root requiredCapabilities check. When unavailable, every action is refused. */
+  availability: ResolvedAvailability;
+  /** Root optionalCapabilities and whether each is supported and authorized. Informational. */
+  optionalCapabilities: Record<string, boolean>;
   /** Localized shell (title, subtitle, header actions) when the definition declares one. */
   shell?: ResolvedShell;
   /** Translator used for this tree; reuse it for messages and confirmation text. */
@@ -185,6 +213,11 @@ export interface ResolvePresentationOptions {
   optionSources?: Record<string, SelectOptionSpec[]>;
   /** Language, fallback and host translation function (ADR 0010). */
   localization?: LocalizationOptions;
+  /**
+   * The previous tree for the same definition. Unchanged nodes and screens are reused by
+   * identity (structural sharing), so renderers can skip work for them (PTE-AUD-009).
+   */
+  previousTree?: ResolvedPresentationTree;
 }
 
 const MODE_RANK: Record<PresentationMode, number> = {
@@ -229,7 +262,8 @@ function isProtectedFromHiding(node: ComponentNodeSpec, defs: Map<string, Effect
     return true;
   }
   // Controls/sections are protected unless explicitly marked hideable: true
-  return node.customization?.hideable !== true;
+  // `optional` is a deprecated alias of `hideable` (schema 1.1); `hideable` wins when both are set.
+  return (node.customization?.hideable ?? node.customization?.optional) !== true;
 }
 
 interface MergedUserUiPrefs {
@@ -240,6 +274,8 @@ interface MergedUserUiPrefs {
   collapsedSet: Set<string>;
   expandedSet: Set<string>;
   sectionOrder: Map<string, string[]>;
+  preferredTabId?: string;
+  collapsedGroupIds: Set<string>;
 }
 
 function mergeUserUiPreferences(
@@ -253,9 +289,10 @@ function mergeUserUiPreferences(
   const collapsedSet = new Set<string>();
   const expandedSet = new Set<string>();
   const sectionOrder = new Map<string, string[]>();
+  const collapsedGroupIds = new Set<string>();
 
   if (!userCustomization) {
-    return { hiddenSet, shownSet, collapsedSet, expandedSet, sectionOrder };
+    return { hiddenSet, shownSet, collapsedSet, expandedSet, sectionOrder, collapsedGroupIds };
   }
 
   if (userCustomization.profileId !== hostContext.profileId) {
@@ -267,7 +304,7 @@ function mergeUserUiPreferences(
         `Ignored UI preferences for profile "${userCustomization.profileId}"; active profile is "${hostContext.profileId}".`
       )
     );
-    return { hiddenSet, shownSet, collapsedSet, expandedSet, sectionOrder };
+    return { hiddenSet, shownSet, collapsedSet, expandedSet, sectionOrder, collapsedGroupIds };
   }
 
   const scopes = [
@@ -280,6 +317,7 @@ function mergeUserUiPreferences(
 
   let presentationMode: PresentationMode | undefined;
   let defaultLandingScreenId: string | undefined;
+  let preferredTabId: string | undefined;
 
   for (const scope of scopes) {
     if (!scope) continue;
@@ -288,6 +326,13 @@ function mergeUserUiPreferences(
     }
     if (scope.defaultLandingScreenId) {
       defaultLandingScreenId = scope.defaultLandingScreenId;
+    }
+    if (scope.navigationPreferences?.preferredTabId) {
+      preferredTabId = scope.navigationPreferences.preferredTabId;
+    }
+    if (scope.navigationPreferences?.collapsedGroupIds) {
+      collapsedGroupIds.clear();
+      for (const id of scope.navigationPreferences.collapsedGroupIds) collapsedGroupIds.add(id);
     }
     for (const id of scope.hiddenNodeIds ?? []) {
       shownSet.delete(id);
@@ -322,6 +367,8 @@ function mergeUserUiPreferences(
     collapsedSet,
     expandedSet,
     sectionOrder,
+    preferredTabId,
+    collapsedGroupIds,
   };
 }
 
@@ -776,10 +823,26 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     diagnostics
   );
 
+  if (options.previousTree && options.previousTree.uiId === ui.id && options.previousTree.profileId === hostContext.profileId) {
+    const prevScreens = new Map(options.previousTree.screens.map((sc) => [sc.spec.id, sc]));
+    for (let i = 0; i < resolvedScreens.length; i += 1) {
+      const prev = prevScreens.get(resolvedScreens[i].spec.id);
+      if (prev) resolvedScreens[i] = shareScreen(prev, resolvedScreens[i]);
+    }
+  }
+
   const screenMap = new Map(resolvedScreens.map((s) => [s.spec.id, s]));
+  const visibleTabSpecs = (ui.navigation?.tabs ?? []).filter((tab) =>
+    isPresentationLevelVisible(tab.presentationLevel, undefined, presentationMode)
+  );
+  const preferredTabScreen = userPrefs.preferredTabId
+    ? visibleTabSpecs.find((t) => t.id === userPrefs.preferredTabId)?.screenId
+    : undefined;
+  const isUsable = (id: string | undefined): id is string => !!id && screenMap.get(id)?.visible === true;
+  // Explicit host request, then user landing preference, then preferred tab, then definition default.
   const requestedScreenId =
     options.activeScreenId ??
-    userPrefs.defaultLandingScreenId ??
+    [userPrefs.defaultLandingScreenId, preferredTabScreen].find(isUsable) ??
     ui.defaults?.defaultScreenId ??
     ui.screens[0]?.id;
 
@@ -787,9 +850,54 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     (requestedScreenId ? screenMap.get(requestedScreenId) : undefined) ?? resolvedScreens[0];
   const activeScreenId = activeScreen?.spec.id ?? '';
 
-  const visibleTabs = (ui.navigation?.tabs ?? [])
-    .filter((tab) => isPresentationLevelVisible(tab.presentationLevel, undefined, presentationMode))
-    .map((tab) => ({ ...tab, label: tr(tab.labelKey, tab.label, `$.navigation.tabs(${tab.id})`) ?? tab.label }));
+  const visibleTabs: ResolvedTab[] = visibleTabSpecs.map((tab) => {
+    const resolvedTab: ResolvedTab = { ...tab, label: tr(tab.labelKey, tab.label, `$.navigation.tabs(${tab.id})`) ?? tab.label };
+    if (tab.badgeBinding) {
+      const badge = getOwn(state, tab.badgeBinding);
+      if (typeof badge === 'number' && Number.isFinite(badge)) resolvedTab.badge = badge;
+      else if (typeof badge === 'string' && badge.trim().length > 0) resolvedTab.badge = badge.slice(0, 16);
+    }
+    return resolvedTab;
+  });
+
+  const navigationGroups: ResolvedNavigationGroup[] = (ui.navigation?.groups ?? [])
+    .filter((g) => isPresentationLevelVisible(g.presentationLevel, undefined, presentationMode))
+    .map((g) => ({
+      id: g.id,
+      label: tr(g.labelKey, g.label, `$.navigation.groups(${g.id})`) ?? g.label,
+      screenIds: g.screenIds.filter((id) => screenMap.get(id)?.visible === true),
+      collapsed: userPrefs.collapsedGroupIds.has(g.id),
+    }))
+    .filter((g) => g.screenIds.length > 0);
+
+  const availability: ResolvedAvailability = { available: true, missingCapabilities: [], unauthorizedCapabilities: [] };
+  for (const cap of ui.requiredCapabilities ?? []) {
+    const grant = getOwn(hostContext.capabilities, cap);
+    if (!grant || !grant.supported) availability.missingCapabilities.push(cap);
+    else if (!grant.authorized) availability.unauthorizedCapabilities.push(cap);
+  }
+  availability.available =
+    availability.missingCapabilities.length === 0 && availability.unauthorizedCapabilities.length === 0;
+  if (!availability.available) {
+    diagnostics.push(
+      createDiagnostic(
+        'UI_UNAVAILABLE',
+        'warning',
+        '$.requiredCapabilities',
+        'The definition requires capabilities this host does not grant; it is shown as unavailable.'
+      )
+    );
+  }
+  const optionalCapabilities: Record<string, boolean> = {};
+  for (const cap of ui.optionalCapabilities ?? []) {
+    const grant = getOwn(hostContext.capabilities, cap);
+    Object.defineProperty(optionalCapabilities, cap, {
+      value: !!grant && grant.supported && grant.authorized,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
 
   const shell: ResolvedShell | undefined = ui.shell
     ? {
@@ -814,6 +922,9 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     presentationMode,
     activeScreenId,
     visibleTabs,
+    navigationGroups,
+    availability,
+    optionalCapabilities,
     shell,
     translator,
     language: translator.language,
@@ -963,4 +1074,53 @@ function computeSubmission(
   }
 
   return { effectiveSubmissionState: values, submission };
+}
+
+
+/* ------------------------------------------------------------------------ */
+/* Structural sharing                                                        */
+/* ------------------------------------------------------------------------ */
+
+function nodeFingerprint(node: ResolvedNode): string {
+  // Everything except `spec` (compared by identity) and `children` (compared recursively).
+  const { spec: _spec, children: _children, ...rest } = node;
+  void _spec;
+  void _children;
+  return JSON.stringify(rest);
+}
+
+/** Spec equality without children (compared separately). Hosts may rebuild equal definitions. */
+function specShallowEqual(a: object, b: object): boolean {
+  if (a === b) return true;
+  const strip = (o: object) => JSON.stringify({ ...o, children: undefined });
+  return strip(a) === strip(b);
+}
+
+function shareChildren(prev: ResolvedNode[], next: ResolvedNode[]): { list: ResolvedNode[]; same: boolean } {
+  const prevById = new Map(prev.map((n) => [n.spec.id, n]));
+  let same = prev.length === next.length;
+  const list = next.map((n, idx) => {
+    const p = prevById.get(n.spec.id);
+    const shared = p ? shareNode(p, n) : n;
+    if (shared !== prev[idx]) same = false;
+    return shared;
+  });
+  return { list, same };
+}
+
+function shareNode(prev: ResolvedNode, next: ResolvedNode): ResolvedNode {
+  if (!specShallowEqual(prev.spec, next.spec)) return next;
+  const children = shareChildren(prev.children, next.children);
+  if (children.same && nodeFingerprint(prev) === nodeFingerprint(next)) return prev;
+  return children.same ? { ...next, children: prev.children } : { ...next, children: children.list };
+}
+
+function shareScreen(prev: ResolvedScreen, next: ResolvedScreen): ResolvedScreen {
+  if (!specShallowEqual(prev.spec, next.spec)) return next;
+  const children = shareChildren(prev.children, next.children);
+  const { spec: _a, children: _b, ...prevRest } = prev;
+  const { spec: _c, children: _d, ...nextRest } = next;
+  void _a; void _b; void _c; void _d;
+  if (children.same && JSON.stringify(prevRest) === JSON.stringify(nextRest)) return prev;
+  return { ...next, children: children.same ? prev.children : children.list };
 }
