@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postcog.dev/schemas/1.0.0/postcog.user.schema.json",
+  "$id": "https://postcog.dev/schemas/1.1.0/postcog.user.schema.json",
   "title": "PostCog User Customization (postcog.user.json)",
   "description": "Profile-scoped user presentation and theme overrides kept separate from shipped app manifests.",
   "type": "object",
@@ -29,6 +29,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "themeMode": {
+          "type": "string",
+          "enum": [
+            "inherit",
+            "override",
+            "explicit"
+          ]
+        },
         "activeThemeId": {
           "type": "string",
           "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
@@ -201,6 +209,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "themeMode": {
+            "type": "string",
+            "enum": [
+              "inherit",
+              "override",
+              "explicit"
+            ]
+          },
           "activeThemeId": {
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
@@ -374,6 +390,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "themeMode": {
+            "type": "string",
+            "enum": [
+              "inherit",
+              "override",
+              "explicit"
+            ]
+          },
           "activeThemeId": {
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"

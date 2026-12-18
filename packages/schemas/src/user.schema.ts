@@ -5,7 +5,7 @@ import {
   STABLE_ID_PATTERN,
 } from './version';
 
-export const POSTCOG_USER_SCHEMA_ID = 'https://postcog.dev/schemas/1.0.0/postcog.user.schema.json';
+export const POSTCOG_USER_SCHEMA_ID = 'https://postcog.dev/schemas/1.1.0/postcog.user.schema.json';
 
 const colorValueSchema = {
   type: 'string',
@@ -17,6 +17,7 @@ const scopePreferencesSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
+    themeMode: { type: 'string', enum: ['inherit', 'override', 'explicit'] },
     activeThemeId: { type: 'string', pattern: STABLE_ID_PATTERN },
     appearance: { type: 'string', enum: ['light', 'dark'] },
     density: { type: 'string', enum: ['compact', 'comfortable', 'spacious'] },

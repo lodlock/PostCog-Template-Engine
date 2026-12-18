@@ -9,6 +9,8 @@ import {
   POSTCOG_UI_JSON_SCHEMA,
   POSTCOG_USER_JSON_SCHEMA,
   PostCogThemeDefinition,
+  SUPPORTED_SCHEMA_MAJOR,
+  SUPPORTED_SCHEMA_MINOR,
 } from '@postcog/schemas';
 import { deepFreeze, hosted, standalone, uiWith } from './helpers';
 
@@ -99,16 +101,21 @@ describe('AUD-THM-03 positive: precedence, immutability, determinism, false/zero
   });
 });
 
+// UPDATED (Stage 2): the audit ran against engine schema 1.0, so it used "1.1.0" as the newer minor.
+// The engine is now 1.1, where 1.1.0 is a known version validated strictly. The same intent is kept
+// by deriving the newer minor from the engine version (currently 1.2.0).
+const NEWER_MINOR = `${SUPPORTED_SCHEMA_MAJOR}.${SUPPORTED_SCHEMA_MINOR + 1}.0`;
+
 describe('AUD-SCH-01 forward compatibility of newer minor schema versions', () => {
-  it('accepts a 1.1.0 template that adds an unknown optional property (documented as accepted with a warning)', () => {
-    const ui = { ...uiWith([{ id: 'n.t', type: 'text', props: { text: 'x' } }]), schemaVersion: '1.1.0', i18nTable: 'strings.en' };
+  it('accepts a newer-minor template that adds an unknown optional property (documented as accepted with a warning)', () => {
+    const ui = { ...uiWith([{ id: 'n.t', type: 'text', props: { text: 'x' } }]), schemaVersion: NEWER_MINOR, i18nTable: 'strings.en' };
     const res = validateUiDefinition(ui);
     expect(res.diagnostics.map((d) => d.code)).toContain('SCHEMA_VERSION_MINOR_NEWER');
     expect(res.valid).toBe(true);
   });
 
-  it('degrades a 1.1.0 template using a new built-in component type to the unknown-component fallback', () => {
-    const ui = { ...uiWith([{ id: 'n.t', type: 'progress-bar' as string }]), schemaVersion: '1.1.0' };
+  it('degrades a newer-minor template using a new built-in component type to the unknown-component fallback', () => {
+    const ui = { ...uiWith([{ id: 'n.t', type: 'progress-bar' as string }]), schemaVersion: NEWER_MINOR };
     expect(validateUiDefinition(ui).valid).toBe(true);
   });
 });

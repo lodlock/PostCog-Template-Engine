@@ -166,6 +166,7 @@ export function createBuiltinResolvedTheme(appearance: ThemeAppearanceMode): Res
     colors: {
       ...(appearance === 'dark' ? BUILTIN_DEFAULT_DARK_COLORS : BUILTIN_DEFAULT_LIGHT_COLORS),
     },
+    extensionColors: {},
     typography: {
       ...BUILTIN_TYPOGRAPHY,
       sizes: { ...BUILTIN_TYPOGRAPHY.sizes },

@@ -66,6 +66,11 @@ function cloneJson<T>(value: T): T {
  */
 export class PteConfigurationStore {
   private activeUi?: PostCogUiDefinition;
+  /** Original imported UI document (may carry newer-minor fields); used for export. */
+  private activeUiSource?: Record<string, unknown>;
+  /** Original imported documents by theme id / profile id, for lossless export (ADR 0006). */
+  private readonly importedThemeSources = new Map<string, Record<string, unknown>>();
+  private readonly profileSources = new Map<string, Record<string, unknown>>();
   private activeThemeId: string = BUILTIN_DEFAULT_THEME_DEFINITION.id;
   private previewThemeId?: string;
   private readonly trustedThemes = new Map<string, { theme: PostCogThemeDefinition; origin: ThemeOrigin }>([
@@ -95,6 +100,15 @@ export class PteConfigurationStore {
 
   getActiveUi(): PostCogUiDefinition | undefined {
     return this.activeUi ? cloneJson(this.activeUi) : undefined;
+  }
+
+  /**
+   * Exports the active UI. When it was imported, the original document is exported, so
+   * fields from a newer schema minor that this engine ignored are not lost.
+   */
+  exportUiJson(): string | undefined {
+    const doc = this.activeUiSource ?? this.activeUi;
+    return doc ? JSON.stringify(doc, null, 2) : undefined;
   }
 
   /* ------------------------------------------------------------------------ */
@@ -160,6 +174,7 @@ export class PteConfigurationStore {
    */
   registerTrustedTheme(theme: PostCogThemeDefinition): void {
     this.importedThemes.delete(theme.id);
+    this.importedThemeSources.delete(theme.id);
     const existing = this.trustedThemes.get(theme.id);
     this.trustedThemes.set(theme.id, {
       theme: cloneJson(theme),
@@ -214,6 +229,7 @@ export class PteConfigurationStore {
     if (!this.importedThemes.delete(themeId)) {
       return false;
     }
+    this.importedThemeSources.delete(themeId);
     if (this.activeThemeId === themeId) {
       this.activeThemeId = BUILTIN_DEFAULT_THEME_DEFINITION.id;
     }
@@ -268,6 +284,11 @@ export class PteConfigurationStore {
     }
 
     this.importedThemes.set(theme.id, cloneJson(theme));
+    if (result.source) {
+      this.importedThemeSources.set(theme.id, cloneJson(result.source));
+    } else {
+      this.importedThemeSources.delete(theme.id);
+    }
     if (options?.activate === true) {
       this.activateTheme(theme.id);
     }
@@ -278,8 +299,15 @@ export class PteConfigurationStore {
     };
   }
 
+  /**
+   * Exports a theme. With no argument, exports the active theme, using the original imported
+   * document when there is one so unknown newer-minor fields survive the round trip.
+   */
   exportThemeJson(theme?: PostCogThemeDefinition): string {
-    return JSON.stringify(theme ?? this.getActiveTheme(), null, 2);
+    if (theme) return JSON.stringify(theme, null, 2);
+    const active = this.getActiveTheme();
+    const source = this.importedThemeSources.get(active.id);
+    return JSON.stringify(source && this.importedThemes.has(active.id) ? source : active, null, 2);
   }
 
   /* ------------------------------------------------------------------------ */
@@ -315,10 +343,12 @@ export class PteConfigurationStore {
       global: {},
     };
     this.profileCustomizations.set(profileId, blank);
+    this.profileSources.delete(profileId);
     return cloneJson(blank);
   }
 
   deleteProfileCustomization(profileId: string): boolean {
+    this.profileSources.delete(profileId);
     return this.profileCustomizations.delete(profileId);
   }
 
@@ -339,6 +369,7 @@ export class PteConfigurationStore {
       };
     }
     this.activeUi = cloneJson(result.value);
+    this.activeUiSource = result.source ? cloneJson(result.source) : undefined;
     return {
       accepted: true,
       value: cloneJson(result.value),
@@ -388,6 +419,11 @@ export class PteConfigurationStore {
     }
 
     this.profileCustomizations.set(expectedProfileId, cloneJson(result.value));
+    if (result.source) {
+      this.profileSources.set(expectedProfileId, cloneJson(result.source));
+    } else {
+      this.profileSources.delete(expectedProfileId);
+    }
     return {
       accepted: true,
       value: cloneJson(result.value),
@@ -396,6 +432,8 @@ export class PteConfigurationStore {
   }
 
   exportUserCustomizationJson(profileId: string): string {
+    const source = this.profileSources.get(profileId);
+    if (source) return JSON.stringify(source, null, 2);
     const current = this.profileCustomizations.get(profileId) ?? {
       schemaVersion: PTE_SCHEMA_VERSION,
       profileId,

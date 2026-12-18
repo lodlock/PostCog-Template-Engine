@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postcog.dev/schemas/1.0.0/postcog.theme.schema.json",
+  "$id": "https://postcog.dev/schemas/1.1.0/postcog.theme.schema.json",
   "title": "PostCog Theme Definition (postcog.theme.json)",
   "description": "Semantic token theme definition supporting light/dark appearances and controlled inheritance.",
   "type": "object",
@@ -52,6 +52,18 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "extensionColors": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*:[a-zA-Z0-9_-]+$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              }
+            },
             "colors": {
               "type": "object",
               "additionalProperties": false,
@@ -874,6 +886,18 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "extensionColors": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*:[a-zA-Z0-9_-]+$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              }
+            },
             "colors": {
               "type": "object",
               "additionalProperties": false,

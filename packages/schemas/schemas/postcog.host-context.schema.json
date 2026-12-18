@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postcog.dev/schemas/1.0.0/postcog.host-context.schema.json",
+  "$id": "https://postcog.dev/schemas/1.1.0/postcog.host-context.schema.json",
   "title": "PostCog Host Integration Context",
   "description": "Generic host-supplied context describing operating mode, profile isolation, capability grants, and customization policy.",
   "type": "object",
@@ -41,6 +41,14 @@
         "light",
         "dark"
       ]
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$"
+    },
+    "fallbackLanguage": {
+      "type": "string",
+      "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$"
     },
     "capabilities": {
       "type": "object",
@@ -94,6 +102,9 @@
         "allowUserSectionReordering": {
           "type": "boolean"
         },
+        "allowUserFullThemeSelection": {
+          "type": "boolean"
+        },
         "allowedActionPrefixes": {
           "type": "array",
           "items": {
@@ -126,6 +137,9 @@
             "allowComponentStyleOverride": {
               "type": "boolean"
             },
+            "allowExtensionColorOverride": {
+              "type": "boolean"
+            },
             "allowedColorTokens": {
               "type": "array",
               "items": {
@@ -156,6 +170,14 @@
                   "disabledText",
                   "disabledBorder"
                 ]
+              },
+              "uniqueItems": true
+            },
+            "allowedExtensionColors": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*:[a-zA-Z0-9_-]+$"
               },
               "uniqueItems": true
             }

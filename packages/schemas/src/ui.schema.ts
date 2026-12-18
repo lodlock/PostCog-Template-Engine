@@ -4,15 +4,41 @@ import {
 import {
   CUSTOM_COMPONENT_TYPE_PATTERN,
   EXTENSION_KEY_PATTERN,
+  EXTENSION_NAMESPACE_PATTERN,
   JSON_SCHEMA_DRAFT_2020_12,
+  LANGUAGE_TAG_PATTERN,
+  LOCALIZATION_KEY_PATTERN,
   SEMVER_PATTERN,
   STABLE_ID_PATTERN,
 } from './version';
 
-export const POSTCOG_UI_SCHEMA_ID = 'https://postcog.dev/schemas/1.0.0/postcog.ui.schema.json';
+export const POSTCOG_UI_SCHEMA_ID = 'https://postcog.dev/schemas/1.1.0/postcog.ui.schema.json';
 
 const jsonPrimitiveSchema = {
   type: ['string', 'number', 'boolean', 'null'],
+};
+
+/** Localization key (1.1). The sibling literal string stays the fallback text. */
+const localizationKeySchema = { type: 'string', pattern: LOCALIZATION_KEY_PATTERN };
+
+const presentationLevelSchema = { type: 'string', enum: ['always', 'basic', 'standard', 'advanced'] };
+
+const hiddenValuePolicySchema = {
+  type: 'string',
+  enum: ['preserve-and-validate', 'preserve-skip-optional', 'use-default-when-hidden', 'omit-when-hidden'],
+};
+
+const selectOptionSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['value', 'label'],
+  properties: {
+    value: { type: 'string', minLength: 1 },
+    label: { type: 'string', minLength: 1 },
+    labelKey: localizationKeySchema,
+    description: { type: 'string' },
+    descriptionKey: localizationKeySchema,
+  },
 };
 
 const extensionsSchema = {
@@ -40,8 +66,34 @@ export const POSTCOG_UI_JSON_SCHEMA = {
     appId: { type: 'string', pattern: STABLE_ID_PATTERN },
     moduleId: { type: 'string', pattern: STABLE_ID_PATTERN },
     title: { type: 'string', minLength: 1, maxLength: 160 },
+    titleKey: localizationKeySchema,
     description: { type: 'string', maxLength: 500 },
+    descriptionKey: localizationKeySchema,
     version: { type: 'string', pattern: SEMVER_PATTERN },
+    requiredExtensions: {
+      type: 'array',
+      items: { type: 'string', pattern: EXTENSION_NAMESPACE_PATTERN },
+      uniqueItems: true,
+    },
+    requiredFeatures: {
+      type: 'array',
+      items: { type: 'string', pattern: '^[a-z0-9-]{1,64}$' },
+      uniqueItems: true,
+    },
+    inputs: {
+      type: 'object',
+      propertyNames: { type: 'string', pattern: STABLE_ID_PATTERN },
+      additionalProperties: { $ref: '#/$defs/InputDefinition' },
+    },
+    strings: {
+      type: 'object',
+      propertyNames: { type: 'string', pattern: LANGUAGE_TAG_PATTERN },
+      additionalProperties: {
+        type: 'object',
+        propertyNames: { type: 'string', pattern: LOCALIZATION_KEY_PATTERN },
+        additionalProperties: { type: 'string', maxLength: 2000 },
+      },
+    },
     requiredCapabilities: {
       type: 'array',
       items: { type: 'string', pattern: STABLE_ID_PATTERN },
@@ -88,7 +140,9 @@ export const POSTCOG_UI_JSON_SCHEMA = {
       properties: {
         id: { type: 'string', pattern: STABLE_ID_PATTERN },
         title: { type: 'string', minLength: 1, maxLength: 160 },
+        titleKey: localizationKeySchema,
         subtitle: { type: 'string', maxLength: 240 },
+        subtitleKey: localizationKeySchema,
         navigationStyle: { type: 'string', enum: ['tabs', 'segmented', 'none'] },
         headerActions: {
           type: 'array',
@@ -99,6 +153,7 @@ export const POSTCOG_UI_JSON_SCHEMA = {
             properties: {
               id: { type: 'string', pattern: STABLE_ID_PATTERN },
               label: { type: 'string', minLength: 1, maxLength: 60 },
+              labelKey: localizationKeySchema,
               variant: { type: 'string', enum: ['primary', 'secondary', 'danger', 'ghost'] },
               action: { $ref: '#/$defs/ActionBinding' },
             },
@@ -119,7 +174,8 @@ export const POSTCOG_UI_JSON_SCHEMA = {
             properties: {
               id: { type: 'string', pattern: STABLE_ID_PATTERN },
               label: { type: 'string', minLength: 1, maxLength: 80 },
-              presentationLevel: { type: 'string', enum: ['always', 'basic', 'standard', 'advanced'] },
+              labelKey: localizationKeySchema,
+              presentationLevel: presentationLevelSchema,
               screenIds: {
                 type: 'array',
                 minItems: 1,
@@ -137,9 +193,10 @@ export const POSTCOG_UI_JSON_SCHEMA = {
             properties: {
               id: { type: 'string', pattern: STABLE_ID_PATTERN },
               label: { type: 'string', minLength: 1, maxLength: 60 },
+              labelKey: localizationKeySchema,
               screenId: { type: 'string', pattern: STABLE_ID_PATTERN },
               badgeBinding: { type: 'string', pattern: STABLE_ID_PATTERN },
-              presentationLevel: { type: 'string', enum: ['always', 'basic', 'standard', 'advanced'] },
+              presentationLevel: presentationLevelSchema,
             },
           },
         },
@@ -245,7 +302,13 @@ export const POSTCOG_UI_JSON_SCHEMA = {
           required: ['title', 'message'],
           properties: {
             title: { type: 'string', minLength: 1, maxLength: 120 },
+            titleKey: localizationKeySchema,
             message: { type: 'string', minLength: 1, maxLength: 400 },
+            messageKey: localizationKeySchema,
+            confirmLabel: { type: 'string', minLength: 1, maxLength: 40 },
+            confirmLabelKey: localizationKeySchema,
+            cancelLabel: { type: 'string', minLength: 1, maxLength: 40 },
+            cancelLabelKey: localizationKeySchema,
           },
         },
         staticParams: {
@@ -261,15 +324,8 @@ export const POSTCOG_UI_JSON_SCHEMA = {
       properties: {
         stateKey: { type: 'string', pattern: STABLE_ID_PATTERN },
         required: { type: 'boolean' },
-        hiddenValuePolicy: {
-          type: 'string',
-          enum: [
-            'preserve-and-validate',
-            'preserve-skip-optional',
-            'use-default-when-hidden',
-            'omit-when-hidden',
-          ],
-        },
+        hiddenValuePolicy: hiddenValuePolicySchema,
+        optionsSource: { type: 'string', pattern: STABLE_ID_PATTERN },
         min: { type: 'number' },
         max: { type: 'number' },
         step: { type: 'number', exclusiveMinimum: 0 },
@@ -278,17 +334,45 @@ export const POSTCOG_UI_JSON_SCHEMA = {
         sensitive: { type: 'boolean' },
         options: {
           type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['value', 'label'],
-            properties: {
-              value: { type: 'string', minLength: 1 },
-              label: { type: 'string', minLength: 1 },
-              description: { type: 'string' },
-            },
-          },
+          items: selectOptionSchema,
         },
+      },
+    },
+    InputDefinition: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['type'],
+      properties: {
+        type: {
+          type: 'string',
+          enum: ['string', 'number', 'integer', 'boolean', 'option', 'option-list', 'string-list'],
+        },
+        required: { type: 'boolean' },
+        default: {
+          anyOf: [jsonPrimitiveSchema, { type: 'array', items: jsonPrimitiveSchema }],
+        },
+        hiddenValuePolicy: hiddenValuePolicySchema,
+        min: { type: 'number' },
+        max: { type: 'number' },
+        step: { type: 'number', exclusiveMinimum: 0 },
+        minLength: { type: 'integer', minimum: 0 },
+        maxLength: { type: 'integer', minimum: 1 },
+        minItems: { type: 'integer', minimum: 0 },
+        maxItems: { type: 'integer', minimum: 1 },
+        sensitive: { type: 'boolean' },
+        options: { type: 'array', items: selectOptionSchema },
+        optionsSource: { type: 'string', pattern: STABLE_ID_PATTERN },
+        label: { type: 'string', maxLength: 160 },
+        labelKey: localizationKeySchema,
+      },
+    },
+    ResourceRef: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'id'],
+      properties: {
+        kind: { type: 'string', enum: ['icon', 'image', 'asset'] },
+        id: { type: 'string', pattern: STABLE_ID_PATTERN },
       },
     },
     AccessibilityMetadata: {
@@ -296,7 +380,9 @@ export const POSTCOG_UI_JSON_SCHEMA = {
       additionalProperties: false,
       properties: {
         label: { type: 'string', maxLength: 200 },
+        labelKey: localizationKeySchema,
         hint: { type: 'string', maxLength: 300 },
+        hintKey: localizationKeySchema,
         role: {
           type: 'string',
           enum: [
@@ -342,8 +428,10 @@ export const POSTCOG_UI_JSON_SCHEMA = {
         id: { type: 'string', pattern: STABLE_ID_PATTERN },
         route: { type: 'string', pattern: '^/[a-zA-Z0-9/_-]*$' },
         title: { type: 'string', minLength: 1, maxLength: 120 },
+        titleKey: localizationKeySchema,
         subtitle: { type: 'string', maxLength: 240 },
-        presentationLevel: { type: 'string', enum: ['always', 'basic', 'standard', 'advanced'] },
+        subtitleKey: localizationKeySchema,
+        presentationLevel: presentationLevelSchema,
         accessibility: { $ref: '#/$defs/AccessibilityMetadata' },
         responsive: { $ref: '#/$defs/ResponsiveHints' },
         children: {
@@ -365,12 +453,14 @@ export const POSTCOG_UI_JSON_SCHEMA = {
             { type: 'string', pattern: CUSTOM_COMPONENT_TYPE_PATTERN },
           ],
         },
-        presentationLevel: { type: 'string', enum: ['always', 'basic', 'standard', 'advanced'] },
+        presentationLevel: presentationLevelSchema,
         visibleInModes: {
           type: 'array',
           items: { type: 'string', enum: ['basic', 'standard', 'advanced'] },
         },
+        required: { type: 'boolean' },
         visibility: { $ref: '#/$defs/VisibilityCondition' },
+        displayWhen: { $ref: '#/$defs/VisibilityCondition' },
         enabledWhen: { $ref: '#/$defs/VisibilityCondition' },
         requiredCapabilities: {
           type: 'array',
@@ -429,10 +519,15 @@ export const POSTCOG_UI_JSON_SCHEMA = {
           additionalProperties: false,
           properties: {
             label: { type: 'string', maxLength: 160 },
+            labelKey: localizationKeySchema,
             text: { type: 'string', maxLength: 2000 },
+            textKey: localizationKeySchema,
             textBinding: { type: 'string', pattern: STABLE_ID_PATTERN },
             placeholder: { type: 'string', maxLength: 240 },
+            placeholderKey: localizationKeySchema,
             helperText: { type: 'string', maxLength: 400 },
+            helperTextKey: localizationKeySchema,
+            icon: { $ref: '#/$defs/ResourceRef' },
             variant: { type: 'string', enum: ['primary', 'secondary', 'danger', 'ghost'] },
             statusTone: { type: 'string', enum: ['idle', 'running', 'success', 'warning', 'danger'] },
             statusToneBinding: { type: 'string', pattern: STABLE_ID_PATTERN },
@@ -447,11 +542,17 @@ export const POSTCOG_UI_JSON_SCHEMA = {
                 properties: {
                   id: { type: 'string', pattern: STABLE_ID_PATTERN },
                   label: { type: 'string', minLength: 1, maxLength: 60 },
+                  labelKey: localizationKeySchema,
                   screenId: { type: 'string', pattern: STABLE_ID_PATTERN },
                 },
               },
             },
           },
+        },
+        customProps: {
+          type: 'object',
+          propertyNames: { type: 'string', pattern: '^[a-zA-Z][a-zA-Z0-9_]{0,63}$' },
+          additionalProperties: true,
         },
         children: {
           type: 'array',

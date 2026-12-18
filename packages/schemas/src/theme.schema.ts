@@ -1,11 +1,12 @@
 import {
   EXTENSION_KEY_PATTERN,
+  EXTENSION_TOKEN_PATTERN,
   JSON_SCHEMA_DRAFT_2020_12,
   SEMVER_PATTERN,
   STABLE_ID_PATTERN,
 } from './version';
 
-export const POSTCOG_THEME_SCHEMA_ID = 'https://postcog.dev/schemas/1.0.0/postcog.theme.schema.json';
+export const POSTCOG_THEME_SCHEMA_ID = 'https://postcog.dev/schemas/1.1.0/postcog.theme.schema.json';
 
 const colorValueSchema = {
   type: 'string',
@@ -41,6 +42,11 @@ const partialAppearanceSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
+    extensionColors: {
+      type: 'object',
+      propertyNames: { type: 'string', pattern: EXTENSION_TOKEN_PATTERN },
+      additionalProperties: colorValueSchema,
+    },
     colors: {
       type: 'object',
       additionalProperties: false,

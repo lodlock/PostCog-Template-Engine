@@ -1,10 +1,12 @@
 import {
+  EXTENSION_TOKEN_PATTERN,
   JSON_SCHEMA_DRAFT_2020_12,
+  LANGUAGE_TAG_PATTERN,
   SEMVER_PATTERN,
   STABLE_ID_PATTERN,
 } from './version';
 
-export const POSTCOG_HOST_CONTEXT_SCHEMA_ID = 'https://postcog.dev/schemas/1.0.0/postcog.host-context.schema.json';
+export const POSTCOG_HOST_CONTEXT_SCHEMA_ID = 'https://postcog.dev/schemas/1.1.0/postcog.host-context.schema.json';
 
 const colorTokenKeys = [
   'canvas',
@@ -48,6 +50,8 @@ export const POSTCOG_HOST_CONTEXT_JSON_SCHEMA = {
     profileId: { type: 'string', pattern: STABLE_ID_PATTERN },
     hostId: { type: 'string', pattern: STABLE_ID_PATTERN },
     appearance: { type: 'string', enum: ['light', 'dark'] },
+    language: { type: 'string', pattern: LANGUAGE_TAG_PATTERN },
+    fallbackLanguage: { type: 'string', pattern: LANGUAGE_TAG_PATTERN },
     capabilities: {
       type: 'object',
       propertyNames: { type: 'string', pattern: STABLE_ID_PATTERN },
@@ -73,6 +77,7 @@ export const POSTCOG_HOST_CONTEXT_JSON_SCHEMA = {
         allowUserModeSwitch: { type: 'boolean' },
         allowUserFieldHiding: { type: 'boolean' },
         allowUserSectionReordering: { type: 'boolean' },
+        allowUserFullThemeSelection: { type: 'boolean' },
         allowedActionPrefixes: {
           type: 'array',
           items: { type: 'string', pattern: '^[a-zA-Z0-9._-]+$' },
@@ -88,9 +93,15 @@ export const POSTCOG_HOST_CONTEXT_JSON_SCHEMA = {
             allowSpacingOverride: { type: 'boolean' },
             allowBorderOverride: { type: 'boolean' },
             allowComponentStyleOverride: { type: 'boolean' },
+            allowExtensionColorOverride: { type: 'boolean' },
             allowedColorTokens: {
               type: 'array',
               items: { type: 'string', enum: [...colorTokenKeys] },
+              uniqueItems: true,
+            },
+            allowedExtensionColors: {
+              type: 'array',
+              items: { type: 'string', pattern: EXTENSION_TOKEN_PATTERN },
               uniqueItems: true,
             },
           },

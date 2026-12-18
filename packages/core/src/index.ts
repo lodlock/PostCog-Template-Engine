@@ -1,6 +1,7 @@
 export * from './diagnostics';
 export * from './safe-lookup';
 export * from './safety';
+export * from './compatibility';
 export * from './validator';
 export * from './builtin-themes';
 export * from './theme-resolver';

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://postcog.dev/schemas/1.0.0/postcog.ui.schema.json",
+  "$id": "https://postcog.dev/schemas/1.1.0/postcog.ui.schema.json",
   "title": "PostCog UI Definition (postcog.ui.json)",
   "description": "Declarative presentation schema for standalone applications and hostable modules.",
   "type": "object",
@@ -46,13 +46,65 @@
       "minLength": 1,
       "maxLength": 160
     },
+    "titleKey": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+    },
     "description": {
       "type": "string",
       "maxLength": 500
     },
+    "descriptionKey": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+    },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "requiredExtensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "requiredFeatures": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,64}$"
+      },
+      "uniqueItems": true
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/InputDefinition"
+      }
+    },
+    "strings": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
     },
     "requiredCapabilities": {
       "type": "array",
@@ -156,9 +208,17 @@
           "minLength": 1,
           "maxLength": 160
         },
+        "titleKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+        },
         "subtitle": {
           "type": "string",
           "maxLength": 240
+        },
+        "subtitleKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
         },
         "navigationStyle": {
           "type": "string",
@@ -187,6 +247,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 60
+              },
+              "labelKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
               },
               "variant": {
                 "type": "string",
@@ -229,6 +293,10 @@
                 "minLength": 1,
                 "maxLength": 80
               },
+              "labelKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+              },
               "presentationLevel": {
                 "type": "string",
                 "enum": [
@@ -268,6 +336,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 60
+              },
+              "labelKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
               },
               "screenId": {
                 "type": "string",
@@ -507,10 +579,36 @@
               "minLength": 1,
               "maxLength": 120
             },
+            "titleKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
             "message": {
               "type": "string",
               "minLength": 1,
               "maxLength": 400
+            },
+            "messageKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
+            "confirmLabel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "confirmLabelKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
+            "cancelLabel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "cancelLabelKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
             }
           }
         },
@@ -549,6 +647,10 @@
             "use-default-when-hidden",
             "omit-when-hidden"
           ]
+        },
+        "optionsSource": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
         },
         "min": {
           "type": "number"
@@ -589,11 +691,170 @@
                 "type": "string",
                 "minLength": 1
               },
+              "labelKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+              },
               "description": {
                 "type": "string"
+              },
+              "descriptionKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
               }
             }
           }
+        }
+      }
+    },
+    "InputDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "option",
+            "option-list",
+            "string-list"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          ]
+        },
+        "hiddenValuePolicy": {
+          "type": "string",
+          "enum": [
+            "preserve-and-validate",
+            "preserve-skip-optional",
+            "use-default-when-hidden",
+            "omit-when-hidden"
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sensitive": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "labelKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+              },
+              "description": {
+                "type": "string"
+              },
+              "descriptionKey": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+              }
+            }
+          }
+        },
+        "optionsSource": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "labelKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+        }
+      }
+    },
+    "ResourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "icon",
+            "image",
+            "asset"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
         }
       }
     },
@@ -605,9 +866,17 @@
           "type": "string",
           "maxLength": 200
         },
+        "labelKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+        },
         "hint": {
           "type": "string",
           "maxLength": 300
+        },
+        "hintKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
         },
         "role": {
           "type": "string",
@@ -706,9 +975,17 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "titleKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+        },
         "subtitle": {
           "type": "string",
           "maxLength": 240
+        },
+        "subtitleKey": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
         },
         "presentationLevel": {
           "type": "string",
@@ -804,7 +1081,13 @@
             ]
           }
         },
+        "required": {
+          "type": "boolean"
+        },
         "visibility": {
+          "$ref": "#/$defs/VisibilityCondition"
+        },
+        "displayWhen": {
           "$ref": "#/$defs/VisibilityCondition"
         },
         "enabledWhen": {
@@ -948,9 +1231,17 @@
               "type": "string",
               "maxLength": 160
             },
+            "labelKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
             "text": {
               "type": "string",
               "maxLength": 2000
+            },
+            "textKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
             },
             "textBinding": {
               "type": "string",
@@ -960,9 +1251,20 @@
               "type": "string",
               "maxLength": 240
             },
+            "placeholderKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
             "helperText": {
               "type": "string",
               "maxLength": 400
+            },
+            "helperTextKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+            },
+            "icon": {
+              "$ref": "#/$defs/ResourceRef"
             },
             "variant": {
               "type": "string",
@@ -1016,6 +1318,10 @@
                     "minLength": 1,
                     "maxLength": 60
                   },
+                  "labelKey": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,159}$"
+                  },
                   "screenId": {
                     "type": "string",
                     "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
@@ -1024,6 +1330,14 @@
               }
             }
           }
+        },
+        "customProps": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+          },
+          "additionalProperties": true
         },
         "children": {
           "type": "array",
