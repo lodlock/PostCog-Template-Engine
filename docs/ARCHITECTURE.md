@@ -8,11 +8,11 @@ PostCog Template Engine is an embeddable library suite. Applications depend on P
 @postcog/schemas
     ▲
 @postcog/core  (zero React, React Native, DOM, or filesystem dependencies)
-    ▲
-@postcog/components-react-native
-    ▲
-@postcog/renderer-react-native
-    ▲
+    ▲                                   ▲
+@postcog/components-react-native        @postcog/persistence  (no React; host-supplied storage)
+    ▲                                   ▲
+@postcog/renderer-react-native          │
+    ▲                                   │
 Consumer Applications / Host Shells / Dual-Mode Modules
 ```
 
@@ -66,3 +66,15 @@ The following remain outside this initial foundation by design:
 - Cloud sync, cross-APK IPC, and shared background Android services
 - Native Jetpack Compose / production Web / Desktop renderers
 - Automated package publishing
+
+## 6. Stage 2 Additions (2026-12-18)
+
+- `@postcog/persistence` depends on schemas and core only, never on React. Hosts supply the
+  storage adapter (ADR 0012).
+- Core gained `compatibility.ts` (tolerant newer-minor normalization, ADR 0006), `inputs.ts`
+  (shared input definitions, ADR 0007), `localization.ts` (ADR 0010) and `safe-lookup.ts`
+  (own-property access). `presentation-resolver.ts` now also produces localized text, the
+  submission snapshot, navigation groups, availability and structurally shared nodes.
+- The toolchain is React 19.3.0, React Native 0.88.1 and TypeScript 6.0.3, with React 18.3.1
+  compatibility tests. Package descriptions in section 2 predate Stage 2; the ADRs 0006 to 0013
+  describe current behaviour.

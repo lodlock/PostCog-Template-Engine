@@ -1,35 +1,61 @@
 # Theme Inheritance & Deterministic Resolution
 
-`resolveTheme()` in `packages/core/src/theme-resolver.ts` produces a complete, immutable `ResolvedTheme` without ever mutating input objects.
+`resolveTheme()` in `packages/core/src/theme-resolver.ts` produces a complete `ResolvedTheme`
+without mutating its inputs. The result also reports `selection` (the theme mode in effect) and
+diagnostics.
 
 ## 1. Precedence Order (Lowest to Highest)
 
 ```text
-1. PTE built-in defaults (postcog.default, light or dark)
-2. Application-provided defaults (applicationTheme, resolving extends chain)
-3. Active host theme (hostTheme, resolving extends chain)
-4. Permitted module-specific overrides (moduleTheme, filtered by host policy)
-5. User customization (profile-matched: global -> applications[appId] -> modules[moduleId])
+1. PTE built-in defaults (light or dark)
+2. Application theme: options.applicationTheme, or, in standalone mode only, the catalog theme
+   named by the definition's defaults.themeId (passed as definitionThemeId)
+3. Host theme (hostTheme, with its extends chain)
+4. Permitted module overrides (moduleTheme, filtered by host policy)
+5. User customization for the matching profile: global -> applications[appId] -> modules[moduleId]
 ```
 
-In **standalone mode**, `hostTheme` is typically omitted and `moduleTheme` (if supplied) is unrestricted because the application is its own host.
+In hosted mode `defaults.themeId` is ignored (`DEFINITION_THEME_IGNORED`): a module never selects
+or replaces the host theme. Module overrides are blocked by default; the host enables categories
+through `policy.moduleThemePolicy`. Blocked categories (colors, density, states, motion, elevation,
+extension colors) are reported with `MODULE_OVERRIDE_BLOCKED_BY_HOST`, never dropped silently.
 
-In **hosted mode**, `hostTheme` establishes the host's active look and feel, and `moduleTheme` overrides are **blocked by default** unless `hostContext.policy.moduleThemePolicy` explicitly enables `allowModuleThemeOverrides` and specific categories (such as `allowAccentOverride: true` or `allowedColorTokens`). Disallowed tokens emit `MODULE_OVERRIDE_BLOCKED_BY_HOST` warnings and are ignored.
+## 2. Theme Modes (ADR 0009)
 
-## 2. Value Semantics & Conflict Rules
+The user's `themeMode` decides what layer 5 does. The most specific scope (module, then
+application, then global) that states `themeMode` decides; a scope that only sets
+`activeThemeId` implies `explicit`; with neither, the mode is `override`.
 
-- **Explicit `false` and `0`**: Always preserved (for example `reducedMotion: false` or `focusRingWidth: 0`).
-- **`undefined`**: Treated as absent; inherited value from the lower layer remains intact.
-- **`null`**: Treated as unset (`NULL_VALUE_IGNORED` warning); does not erase a valid inherited token.
-- **Invalid color values**: Rejected (`INVALID_COLOR_VALUE` warning); prior valid layer color is retained.
-- **Color token aliases**: Colors in theme definitions may reference `$colors.<tokenName>`. Aliases resolve up to 4 hops; cycles (`TOKEN_ALIAS_CYCLE`) or missing targets (`INVALID_TOKEN_REFERENCE`) fall back to the built-in default color for that token.
-- **`extends` cycle detection**: `collectInheritanceChain()` tracks visited theme IDs in a `Set<string>`. If a cycle is detected, `THEME_INHERITANCE_CYCLE` is recorded and traversal halts safely without infinite recursion.
+| Mode | Effect |
+|---|---|
+| `inherit` | Keep the inherited theme. Token-level user overrides (colors, typography, components) are ignored with `THEME_SELECTION_IGNORED`; density, appearance and reduced motion still apply. |
+| `override` | Default. User token overrides apply on top of the inherited theme. `activeThemeId` is ignored with a warning. |
+| `explicit` | The selected catalog theme replaces layers 2 to 4, then user overrides apply. Requires `allowUserThemeCustomization` and `allowUserFullThemeSelection` (default: true standalone, false hosted). Refused selections fall back to `override` with `CUSTOMIZATION_BLOCKED_BY_POLICY` or `THEME_NOT_FOUND`. |
 
-## 3. Profile & Policy Filtering for User Overrides
+`result.selection` reports `mode`, `requestedMode` (when a request was downgraded),
+`explicitThemeId` and `decidedBy`.
 
-Before applying `userCustomization`, `resolveTheme()` verifies `userCustomization.profileId === hostContext.profileId`. On mismatch, the entire customization object is ignored and `PROFILE_SCOPE_MISMATCH` is emitted.
+## 3. Value Semantics & Conflict Rules
 
-Within a matching profile:
-- `global` overrides apply first, followed by `applications[appId]`, followed by `modules[moduleId]`.
-- `allowUserThemeCustomization`, `allowUserColorOverrides`, and `allowUserDensityOverride` from both the host policy and the UI's `customizationPolicy` gate which user fields take effect.
-- Corner style presets (`sharp`, `rounded`, `pill`) map deterministically to `borders.radii` without breaking component layout.
+- Explicit `false` and `0` are preserved; `undefined` is absent; `null` is ignored with
+  `NULL_VALUE_IGNORED`.
+- Invalid colors are rejected (`INVALID_COLOR_VALUE`) and the lower layer's value is kept.
+- `$colors.<token>` aliases resolve up to 4 hops. Cycles (`TOKEN_ALIAS_CYCLE`) and missing
+  targets (`INVALID_TOKEN_REFERENCE`) fall back to the built-in color. Elevation `shadowColor`
+  aliases are resolved after all layers.
+- `extends` cycles are detected (`THEME_INHERITANCE_CYCLE`).
+- Catalog lookups use own properties only, so names like `toString` are never treated as themes.
+
+## 4. Profile & Policy Filtering
+
+The user customization applies only when `userCustomization.profileId === hostContext.profileId`
+(otherwise `PROFILE_SCOPE_MISMATCH`). Host policy and the definition's `customizationPolicy` both
+gate user theme, color and density changes. Corner presets map to `borders.radii`.
+
+## 5. Theme Catalogs in the Store
+
+`PteConfigurationStore` keeps trusted themes (registered by the application or host) apart from
+imported themes. An import can never replace a trusted id (`THEME_ID_RESERVED`), is not activated
+unless asked (`{ activate: true }`), and the imported catalog is capped (32 by default,
+`THEME_CATALOG_FULL`). `previewTheme` / `commitPreview` / `cancelPreview`, `activateTheme`,
+`removeImportedTheme` and the reset functions give preview, activation and recovery.

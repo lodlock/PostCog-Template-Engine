@@ -21,6 +21,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: [path.resolve(__dirname, 'tests/helpers/silence-known-warnings.ts')],
-    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
+    // The audit suite became fully green in Stage 2 and now runs with the main suite as
+    // regression coverage (it can still be run alone with npm run test:audit).
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'tests/audit/**/*.audit.ts', 'tests/audit/**/*.audit.tsx'],
   },
 });

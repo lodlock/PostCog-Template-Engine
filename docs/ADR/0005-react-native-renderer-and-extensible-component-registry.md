@@ -1,6 +1,6 @@
 # ADR 0005: React Native Renderer and Extensible Component Registry
 
-- **Status**: Accepted
+- **Status**: Accepted (amended by ADR 0013, 2026-12-18: toolchain React 19.3 / React Native 0.88.1; per-node isolation)
 - **Date**: 2026-12-17
 
 ## Context

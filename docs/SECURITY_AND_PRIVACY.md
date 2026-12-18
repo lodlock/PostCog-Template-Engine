@@ -2,27 +2,71 @@
 
 ## 1. Untrusted JSON Safeguards
 
-Every externally imported UI, theme, user customization, or host context payload passes through `inspectUntrustedInput()` (`packages/core/src/safety.ts`) before schema validation:
+Every imported UI definition, theme, user customization or host context passes through
+`inspectUntrustedInput()` (`packages/core/src/safety.ts`) before schema validation. Defaults
+(`DEFAULT_INPUT_SAFETY_LIMITS`, all overridable):
 
-- **Maximum payload size**: Default `524,288` bytes (`512 KiB`) checked prior to `JSON.parse`.
-- **Maximum nesting depth**: Default `24` levels.
-- **Maximum component count**: Default `500` nodes per UI definition (`DEFAULT_MAX_COMPONENTS`).
-- **Prototype pollution defense**: Inspects `Object.getOwnPropertyNames()` at every object level, rejecting `"__proto__"`, `"constructor"`, and `"prototype"` (`UNSAFE_PROPERTY_NAME`) and cloning into fresh clean objects.
-- **No executable content**: Rejects `javascript:`, `vbscript:`, `data:text/html`, `<script`, and inline DOM event handlers (`EXECUTABLE_CONTENT_FORBIDDEN`).
-- **No remote resource fetching**: Rejects `http://`, `https://`, `ws://`, `wss://`, `ftp://`, and `file://` URIs anywhere in configurations (except JSON Schema `$schema` metadata at root `$.$schema`).
-- **No filesystem path traversal**: Rejects `../`, `..\\`, Windows drive paths, UNC paths, and POSIX system directories in identifiers, routes, font families, and references (`PATH_TRAVERSAL_FORBIDDEN`).
+| Limit | Default |
+|---|---|
+| Payload size (string input, or all string content of an object) | 512 KiB |
+| Nesting depth | 24 |
+| Values visited (node budget, bounds shared-reference fan-out) | 100,000 |
+| Single array length | 5,000 |
+| Diagnostics returned | 100 |
+| Components per UI definition | 500 |
 
-## 2. Zero-Eval Runtime & Authorization Boundaries
+- Cycles in programmatic objects are detected through the ancestor set; the first depth, budget
+  or cycle violation stops the walk.
+- `__proto__`, `constructor` and `prototype` are rejected as property names
+  (`UNSAFE_PROPERTY_NAME`); input is cloned into fresh objects. All runtime lookups by id or state
+  key use own-property access (`hasOwn`, `getOwn`), so inherited names never resolve.
 
-- PTE never invokes `eval()`, `new Function()`, dynamic `require()`, or arbitrary expression interpreters.
-- Declarative conditions use a closed AST (`equals`, `notEquals`, `in`, `truthy`, `falsy`, `capability`, `and`, `or`, `not`).
-- Actions dispatch only through pre-registered TypeScript handlers in `ActionRegistry`, gated by `hostContext.policy.allowedActionPrefixes`, `requiredCapabilities` (`supported && authorized`), and optional pre-dispatch field validation.
-- Hiding or disabling a control in JSON is a presentation hint only; host action handlers remain the authoritative authorization boundary.
+## 2. Context-Aware String Policy (ADR 0011)
 
-## 3. Transactional Recovery & Profile Isolation
+| Context | Examples | Policy |
+|---|---|---|
+| Every string | — | Script URIs are rejected: `javascript:`, `vbscript:`, `livescript:`, and `data:` with `text/html`, `application/xhtml+xml`, `image/svg+xml` or JavaScript types (`EXECUTABLE_CONTENT_FORBIDDEN`). |
+| Text | labels, prose, defaults, extension data | Otherwise free: URLs and prose mentioning markup are allowed because PTE never loads or executes text. |
+| Identifier | ids, routes, state keys, action ids, theme references | No network, `file:`, `content:` or `intent:` URIs (`REMOTE_RESOURCE_FORBIDDEN`) and no path traversal, drive or UNC paths (`PATH_TRAVERSAL_FORBIDDEN`). |
+| Resource | `fontFamilySans`, `fontFamilyMono` | No URI scheme and no slash: a name the host resolves, never a location. |
 
-- `PteConfigurationStore` validates imports completely before mutating active state. Invalid imports return structured diagnostics (`INVALID_IMPORT_PRESERVED_ACTIVE`) and leave the active theme, UI, and profile preferences untouched.
-- `resetProfileCustomization(profileId)` and `resetThemeToBuiltInDefaults()` always allow recovery from unwanted or broken state.
-- Profile preferences are keyed by `profileId` and checked against `hostContext.profileId` during both `resolveTheme()` and `resolvePresentationTree()`, preventing cross-profile leakage (`PROFILE_SCOPE_MISMATCH`).
-- `redactSensitiveState(ui, state)` replaces values for fields marked `sensitive: true` with `"[REDACTED]"` for safe diagnostic logging.
-- PTE initiates zero network requests and collects zero telemetry or analytics.
+Resource references (`ResourceRef {kind, id}`) are ids that the host maps to bundled resources.
+PTE itself makes no network requests and loads no files.
+
+## 3. Zero-Eval Runtime & Dispatch Boundaries (ADR 0008)
+
+- No `eval`, `new Function`, dynamic `require` or expression interpreter. Conditions are a closed
+  AST.
+- `dispatchDeclarativeAction` re-resolves a fresh tree from the current state and checks, in
+  order: action id; host prefix policy (`allowedActionPrefixes`, matched on namespace segment
+  boundaries, so `music` does not allow `musicx.*`); the caller's binding capabilities; that a
+  handler is registered; that the profile and definition still match the caller's tree
+  (`STALE_DISPATCH`); root `requiredCapabilities` (`UI_UNAVAILABLE`); that the source control
+  exists, is visible, enabled, not degraded and declares the same action; declared capabilities;
+  screen validation; in-flight guard; confirmation (fails closed); the active profile again;
+  then the handler, whose errors are caught and reported as `ACTION_HANDLER_FAILED` with only a
+  sanitized code.
+- Hiding or disabling a control is presentation. Host handlers remain the authority for business
+  rules and permissions.
+
+## 4. Sensitive Values
+
+- Fields or shared inputs marked `sensitive` render with `secureTextEntry`, autocorrect,
+  autocapitalize and autofill off, and never as multiline.
+- `redactSensitiveState(ui, state)` replaces sensitive values with `"[REDACTED]"` for logging.
+- Diagnostics, validation messages, persistence problems and dispatch errors never include
+  field values. The component error boundary shows a generic message and passes the error only
+  to the host's `onComponentError`.
+
+## 5. Recovery & Profile Isolation
+
+- `PteConfigurationStore` validates imports completely before changing anything
+  (`INVALID_IMPORT_PRESERVED_ACTIVE`). Trusted and imported theme catalogs are separate. Getters
+  return copies.
+- Preferences are keyed by `profileId` and checked against `hostContext.profileId` in theme and
+  presentation resolution (`PROFILE_SCOPE_MISMATCH`).
+- `@postcog/persistence` (ADR 0012) validates every record on load, quarantines invalid ones,
+  refuses calls from a handle whose profile is no longer active (`STALE_PROFILE`) and never
+  overwrites records written by a newer engine without `force`. It stores no credentials and
+  adds no encryption: storage, location and encryption at rest are the host's choice.
+- PTE sends no network requests and collects no telemetry.

@@ -1,36 +1,106 @@
 # Application & Module Integration Guide
 
-## 1. Integrating a Standalone Application (e.g., Standalone Audio Tool)
+## 1. Packages
 
-1. Bundle `@postcog/schemas`, `@postcog/core`, `@postcog/components-react-native`, and `@postcog/renderer-react-native`.
-2. Ship your declarative `postcog.ui.json` (with `"kind": "application"` or `"kind": "hybrid"`) and default `postcog.theme.json`.
-3. Create a standalone host context via `createStandaloneHostContext({ profileId, appearance, capabilities })`.
-4. Register application actions with `createActionRegistry(...)` and dispatch through `dispatchDeclarativeAction(...)`.
-5. Persist user customizations per profile in application-private storage via `PteConfigurationStore` (never modifying the shipped `postcog.ui.json`).
+| Package | Needs React | Purpose |
+|---|---|---|
+| `@postcog/schemas` | No | Types, JSON Schemas, version constants. |
+| `@postcog/core` | No | Validation, theme and presentation resolution, localization, dispatch, configuration store. |
+| `@postcog/persistence` | No | Profile-scoped records over a host-supplied storage adapter. |
+| `@postcog/components-react-native` | Yes | Built-in components and the component registry. |
+| `@postcog/renderer-react-native` | Yes | `<PteRenderer />`. |
 
-## 2. Integrating as a Host Orchestrator (e.g., LODNARB-style Shell)
+Peer ranges: `react ^18.3.1 || ^19.0.0`, `react-native >=0.76.0`. Every package ships CommonJS
+`dist` with declarations behind an `exports` map; `npm run test:packed` installs the tarballs into
+a clean consumer and checks runtime and type consumption.
 
-1. Do **not** embed host-specific manifest parsers inside PTE. Map your host manifest (capabilities, permissions, active profile, active host theme, allowed action prefixes) into `PostCogHostContextData` using `createHostedContext(...)`.
-2. Set `policy.renderModuleShell: false` so hosted modules omit redundant toolbars and render cleanly inside your outer host navigation chrome.
-3. Configure `policy.moduleThemePolicy` to decide whether hosted modules inherit the host theme strictly (`allowModuleThemeOverrides: false`) or may customize accents (`allowAccentOverride: true`).
-4. Enforce real authorization inside your host action handlers and capability grants (`supported` vs `authorized`). Never treat UI visibility or disabled state as a security boundary.
+## 2. Standalone Application
 
-## 3. Building Dual-Mode Modules
+1. Validate the shipped definition with `validateUiDefinition(json)`. Render `result.value`; keep
+   `result.source` for export.
+2. Create the context with `createStandaloneHostContext({ profileId, appearance, capabilities })`.
+3. Register handlers with `createActionRegistry(...)`. In `onDispatchAction(binding, sourceNodeId,
+   tree, meta)`, call `dispatchDeclarativeAction({ ..., confirmed: meta.confirmed })`.
+4. Optionally set `defaults.themeId` to choose the application theme from the catalog.
+5. Persist preferences with `@postcog/persistence` (section 6). Never rewrite the shipped
+   definition.
 
-1. Author a single `postcog.ui.json` with `"kind": "hybrid"`, defining `shell` and `navigation.tabs` for standalone use while organizing screen children cleanly for embedded use.
-2. Mark required inputs and critical status displays as protected:
-   ```json
-   "customization": { "hideable": false, "protectedReason": "required-control" }
-   ```
-3. Choose an explicit `hiddenValuePolicy` for every bound field:
-   - `preserve-and-validate`: Keeps state and validates (required fields always validate).
-   - `preserve-skip-optional`: Preserves draft data (e.g., draft lyrics when Instrumental mode is toggled on) while skipping optional validation.
-   - `use-default-when-hidden`: Submits `defaults.stateDefaults[key]` when hidden.
-   - `omit-when-hidden`: Excludes the key from `resolvedTree.effectiveSubmissionState` when hidden.
-4. Register specialized UI widgets with vendor-prefixed names (`myaudio:waveform-preview`) via `ComponentRegistry`.
+## 3. Host Orchestrator (for example a LODNARB-style shell)
 
-## 4. Verifying Inside a Real React Native Android Project
+1. Map your manifest (capabilities, permissions, profile, theme, allowed action prefixes,
+   language) into `createHostedContext(...)`. PTE knows nothing about host manifests, routing,
+   providers or models.
+2. **The host owns outer navigation.** Hosted modules render no shell or shell tabs. Read
+   `tree.visibleTabs` (with `badge`), `tree.navigationGroups` and `tree.shell` from `onResolved`
+   and draw them in your own navigation. A `tabs` component inside module content switches the
+   module's own screens; pass `onSelectScreen` and `activeScreenId` to keep that under host
+   control too.
+3. Themes: modules inherit the host theme. `policy.moduleThemePolicy` decides what a module may
+   override; `allowUserFullThemeSelection` decides whether users may pick a complete theme in
+   hosted mode (default no). See `THEME_RESOLUTION.md`.
+4. Localization: set `hostContext.language` / `fallbackLanguage`, or pass
+   `localization={{ language, fallbackLanguage, translate }}` to the renderer. `translate(key,
+   language)` returns text or `undefined`; PTE interpolates `{name}` parameters; PTE falls back to bundled `strings`, then the
+   literal text, and reports `MISSING_TRANSLATION` once per key.
+5. Runtime option lists (for example available models) go in `optionSources`, keyed by the
+   field's `optionsSource`.
+6. Keep authorization in your handlers. Hidden or disabled controls are presentation only.
 
-This repository compiles against `react-native@0.76.9` TypeScript definitions and verifies rendering via `react-test-renderer` and `react-native-web`. To verify inside a full Android APK project:
-1. Reference the built workspace packages (`@postcog/schemas`, `@postcog/core`, `@postcog/components-react-native`, `@postcog/renderer-react-native`) in your React Native app (`package.json` + Metro resolver).
-2. Run `npx react-native run-android` or `./gradlew assembleDebug` inside that host Android project and verify TalkBack screen-reader announcements, keyboard/D-pad focus rings, and orientation changes on an Android emulator or device.
+## 4. Renderer Integration Notes
+
+- **Scrolling and the keyboard.** By default the renderer owns one vertical `ScrollView` with
+  `keyboardShouldPersistTaps="handled"`. If your screen already scrolls, pass `scrollMode="host"`.
+  Keyboard avoidance (`KeyboardAvoidingView` or your library of choice) and the Android Back
+  button are host responsibilities.
+- **Safe areas.** Pass `contentInsets` from your safe-area provider; PTE does not depend on one.
+- **Confirmation.** Without `onConfirmAction` the renderer shows an inline confirmation panel.
+  Pass `onConfirmAction(request)` to use a native dialog; return `true` to proceed.
+- **Errors.** `onComponentError(error, { nodeId, componentType })` receives render failures; the
+  user only sees a generic message.
+- **Recovery after validation errors.** Each `FieldValidationError` carries `recovery
+  { screenId, nodeId, revealNodeIds, hiddenCategory }`. Pass `revealNodeIds` to the renderer to
+  show and expand the field.
+- **Performance.** Unchanged nodes keep their identity between resolutions, so a keystroke
+  re-renders only the edited field and its ancestors. Custom components must render from their
+  `node` (`boundValue`, `text`, `options`) and use `callbacks.state` only inside event handlers.
+- **Narrow displays.** `responsive.columns` defaults to one column below 600 dp; rows with
+  `compactStackDirection: "vertical"` stack below 480 dp; long option lists render vertically.
+
+## 5. Dual-Mode Modules
+
+1. One definition with `shell` and `navigation` for standalone use; the same screens render
+   hosted.
+2. Protect required inputs and critical status from user hiding:
+   `"customization": { "hideable": false, "protectedReason": "required-control" }`.
+3. Hidden values (ADR 0007):
+   - Not applicable (`visibility`, missing capability): the draft is kept, the value is excluded
+     from submission, and the field is never required.
+   - Hidden by the user or by presentation (`presentationLevel`, `displayWhen`, collapsed
+     panels): the value stays relevant and is validated. `hiddenValuePolicy` decides what is
+     submitted: `preserve-and-validate`, `preserve-skip-optional`, `use-default-when-hidden`,
+     `omit-when-hidden`.
+   - Fields that share a `stateKey` use the root `inputs` definition when present; otherwise the
+     strictest combination, independent of node order (`INPUT_DEFINITION_CONFLICT`).
+4. Register custom widgets with namespaced types (`myaudio:waveform-preview`) and, when they take
+   properties, a prop schema through `componentPropSchemas`.
+
+## 6. Persistence (`@postcog/persistence`, ADR 0012)
+
+```ts
+const repo = createPteRepository({ adapter: myAdapter, namespace: 'myapp' });
+const profile = repo.activateProfile(currentProfileId);
+const loaded = await profile.loadCustomization();          // ok | empty | recovered | unsupported
+await profile.saveCustomization(next, { expectedRevision: loaded.revision });
+```
+
+The adapter has four methods (`get`, `set`, `remove`, `keys`) and an optional atomic
+`compareAndSet`; map them to AsyncStorage, MMKV, SQLite, a file or a server. Handles go stale
+when another profile is activated. `createInMemoryStorageAdapter` from
+`@postcog/persistence/testing` is for tests and previews only.
+
+## 7. Verifying Inside a React Native Android Project
+
+This repository checks types against `react-native@0.88.1`, runs renderer tests on a React
+Native shim under React 19.3.0 and 18.3.1, and builds a react-native-web preview. None of this is
+Android evidence. Native validation (Hermes, TalkBack, keyboard, Back, rotation, narrow screens)
+is Stage 3: see `docs/stage2/STAGE3_NATIVE_VALIDATION_PLAN.md`.
