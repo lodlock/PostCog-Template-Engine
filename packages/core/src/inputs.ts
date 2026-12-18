@@ -257,8 +257,10 @@ export type InputProblemCode =
 
 export interface InputProblem {
   code: InputProblemCode;
-  /** Human-readable message. Never contains the offending value. */
+  /** Human-readable English message. Never contains the offending value. */
   message: string;
+  /** Values for localized templates (`pte.validation.<code>`): label and the violated bound. */
+  params: Record<string, string | number>;
 }
 
 export interface InputCheckOptions {
@@ -291,67 +293,67 @@ export function checkInputValue(
   options?: InputCheckOptions
 ): InputProblem[] {
   if (isEmptyInputValue(value)) {
-    return def.required ? [{ code: 'required', message: `${label} is required.` }] : [];
+    return def.required ? [{ code: 'required', message: `${label} is required.`, params: { label } }] : [];
   }
   const problems: InputProblem[] = [];
   const type = def.type;
 
   if (type === 'number' || type === 'integer') {
     if (typeof value !== 'number') {
-      return [{ code: 'type', message: `${label} must be a number.` }];
+      return [{ code: 'type', message: `${label} must be a number.`, params: { label } }];
     }
     if (!Number.isFinite(value)) {
-      return [{ code: 'not-finite', message: `${label} must be a finite number.` }];
+      return [{ code: 'not-finite', message: `${label} must be a finite number.`, params: { label } }];
     }
     if (type === 'integer' && !Number.isInteger(value)) {
-      problems.push({ code: 'not-integer', message: `${label} must be a whole number.` });
+      problems.push({ code: 'not-integer', message: `${label} must be a whole number.`, params: { label } });
     }
   } else if (type === 'boolean') {
-    if (typeof value !== 'boolean') return [{ code: 'type', message: `${label} must be on or off.` }];
+    if (typeof value !== 'boolean') return [{ code: 'type', message: `${label} must be on or off.`, params: { label } }];
     return problems;
   } else if (type === 'string' || type === 'option') {
-    if (typeof value !== 'string') return [{ code: 'type', message: `${label} must be text.` }];
+    if (typeof value !== 'string') return [{ code: 'type', message: `${label} must be text.`, params: { label } }];
   } else if (type === 'option-list' || type === 'string-list') {
     if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
-      return [{ code: 'type', message: `${label} must be a list of values.` }];
+      return [{ code: 'type', message: `${label} must be a list of values.`, params: { label } }];
     }
   }
 
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
-      return [{ code: 'not-finite', message: `${label} must be a finite number.` }];
+      return [{ code: 'not-finite', message: `${label} must be a finite number.`, params: { label } }];
     }
     if (def.min !== undefined && value < def.min) {
-      problems.push({ code: 'min', message: `${label} must be at least ${def.min}.` });
+      problems.push({ code: 'min', message: `${label} must be at least ${def.min}.`, params: { label, min: def.min! } });
     }
     if (def.max !== undefined && value > def.max) {
-      problems.push({ code: 'max', message: `${label} must not exceed ${def.max}.` });
+      problems.push({ code: 'max', message: `${label} must not exceed ${def.max}.`, params: { label, max: def.max! } });
     }
   }
 
   if (typeof value === 'string') {
     if (def.minLength !== undefined && value.trim().length < def.minLength) {
-      problems.push({ code: 'min-length', message: `${label} must be at least ${def.minLength} characters.` });
+      problems.push({ code: 'min-length', message: `${label} must be at least ${def.minLength} characters.`, params: { label, minLength: def.minLength! } });
     }
     if (def.maxLength !== undefined && value.length > def.maxLength) {
-      problems.push({ code: 'max-length', message: `${label} must not exceed ${def.maxLength} characters.` });
+      problems.push({ code: 'max-length', message: `${label} must not exceed ${def.maxLength} characters.`, params: { label, maxLength: def.maxLength! } });
     }
     const allowed = allowedOptionValues(def, options);
     if (allowed && (type === 'option' || type === undefined) && !allowed.has(value)) {
-      problems.push({ code: 'option', message: `${label} has an unsupported option.` });
+      problems.push({ code: 'option', message: `${label} has an unsupported option.`, params: { label } });
     }
   }
 
   if (Array.isArray(value)) {
     if (def.minItems !== undefined && value.length < def.minItems) {
-      problems.push({ code: 'min-items', message: `${label} needs at least ${def.minItems} selections.` });
+      problems.push({ code: 'min-items', message: `${label} needs at least ${def.minItems} selections.`, params: { label, minItems: def.minItems! } });
     }
     if (def.maxItems !== undefined && value.length > def.maxItems) {
-      problems.push({ code: 'max-items', message: `${label} allows at most ${def.maxItems} selections.` });
+      problems.push({ code: 'max-items', message: `${label} allows at most ${def.maxItems} selections.`, params: { label, maxItems: def.maxItems! } });
     }
     const allowed = allowedOptionValues(def, options);
     if (allowed && type !== 'string-list' && value.some((v) => typeof v !== 'string' || !allowed.has(v))) {
-      problems.push({ code: 'option', message: `${label} has an unsupported option.` });
+      problems.push({ code: 'option', message: `${label} has an unsupported option.`, params: { label } });
     }
   }
 

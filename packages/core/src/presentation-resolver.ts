@@ -22,7 +22,37 @@ import {
   EffectiveInputDefinition,
   InputValue,
 } from './inputs';
+import { createTranslator, LocalizationOptions, Translator } from './localization';
 import { getOwn, hasOwn } from './safe-lookup';
+
+/** Localized display text of a node. Ids and values are never translated. */
+export interface ResolvedNodeText {
+  label?: string;
+  placeholder?: string;
+  helperText?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+}
+
+/** A selectable option after runtime option sources and localization. */
+export interface ResolvedOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface ResolvedTabItem {
+  id: string;
+  label: string;
+  screenId: string;
+}
+
+export interface ResolvedShell {
+  id: string;
+  title: string;
+  subtitle?: string;
+  headerActions: Array<{ id: string; label: string; spec: NonNullable<NonNullable<PostCogUiDefinition['shell']>['headerActions']>[number] }>;
+}
 
 /**
  * Why a hidden node is hidden, as it matters for values (ADR 0007):
@@ -63,14 +93,24 @@ export interface ResolvedNode {
   missingCapabilities: string[];
   unauthorizedCapabilities: string[];
   boundValue?: JsonPrimitive | JsonPrimitive[];
+  /** Localized static text, replaced by the bound value when `textBinding` has one. */
   resolvedText?: string;
   resolvedStatusTone?: 'idle' | 'running' | 'success' | 'warning' | 'danger';
+  /** Localized labels, placeholder, helper text and accessibility text. */
+  text: ResolvedNodeText;
+  /** Options for select-type fields: runtime source or declared, labels localized. */
+  options?: ResolvedOption[];
+  /** Localized tab items for a `tabs` component. */
+  tabItems?: ResolvedTabItem[];
   children: ResolvedNode[];
 }
 
 export interface ResolvedScreen {
   spec: ScreenNodeSpec;
   visible: boolean;
+  /** Localized title and subtitle. */
+  title: string;
+  subtitle?: string;
   children: ResolvedNode[];
   /**
    * Required nodes that cannot work here (degraded, or required capability missing).
@@ -96,7 +136,14 @@ export interface ResolvedPresentationTree {
   renderShell: boolean;
   presentationMode: PresentationMode;
   activeScreenId: string;
+  /** Tabs visible in this presentation mode, with localized labels. */
   visibleTabs: TabItemSpec[];
+  /** Localized shell (title, subtitle, header actions) when the definition declares one. */
+  shell?: ResolvedShell;
+  /** Translator used for this tree; reuse it for messages and confirmation text. */
+  translator: Translator;
+  /** Active UI language of this tree. */
+  language: string;
   screens: ResolvedScreen[];
   activeScreen?: ResolvedScreen;
   /**
@@ -136,6 +183,8 @@ export interface ResolvePresentationOptions {
   revealNodeIds?: string[];
   /** Host-supplied runtime option lists keyed by `optionsSource` id. */
   optionSources?: Record<string, SelectOptionSpec[]>;
+  /** Language, fallback and host translation function (ADR 0010). */
+  localization?: LocalizationOptions;
 }
 
 const MODE_RANK: Record<PresentationMode, number> = {
@@ -365,6 +414,44 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
   }
 
   const inputDefs = buildEffectiveInputDefinitions(ui, collectFieldBindings(ui), diagnostics);
+  const translator = createTranslator(ui, {
+    language: options.localization?.language ?? hostContext.language,
+    fallbackLanguage: options.localization?.fallbackLanguage ?? hostContext.fallbackLanguage,
+    translate: options.localization?.translate,
+  });
+  const tr = (key: string | undefined, fallback: string | undefined, path: string): string | undefined =>
+    translator.t(key, fallback, undefined, path);
+  const missingSources = new Set<string>();
+  const resolveOptions = (
+    nodeId: string,
+    declared: SelectOptionSpec[] | undefined,
+    source: string | undefined
+  ): ResolvedOption[] | undefined => {
+    let list = declared;
+    if (source) {
+      list = getOwn(options.optionSources, source);
+      if (!list && !missingSources.has(source)) {
+        missingSources.add(source);
+        diagnostics.push(
+          createDiagnostic(
+            'OPTION_SOURCE_MISSING',
+            'warning',
+            `$.node(${nodeId}).field.optionsSource`,
+            `Runtime option source "${source}" was not supplied; no options are offered.`
+          )
+        );
+      }
+      list = list ?? [];
+    }
+    if (!list) return undefined;
+    return list.map((o) => ({
+      value: o.value,
+      label: tr(o.labelKey, o.label, `$.node(${nodeId}).options(${o.value}).label`) ?? o.label,
+      ...(o.description !== undefined || o.descriptionKey !== undefined
+        ? { description: tr(o.descriptionKey, o.description, `$.node(${nodeId}).options(${o.value}).description`) }
+        : {}),
+    }));
+  };
 
   // Ancestor index: protected-descendant checks and the reveal path.
   const parentOf = new Map<string, string>();
@@ -550,7 +637,8 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
 
     const boundValue = node.field?.stateKey ? getOwn(state, node.field.stateKey) : undefined;
 
-    let resolvedText = node.props?.text;
+    const nodePath = `$.node(${node.id})`;
+    let resolvedText = tr(node.props?.textKey, node.props?.text, `${nodePath}.props.text`);
     if (node.props?.textBinding) {
       const bound = getOwn(state, node.props.textBinding);
       if (bound !== undefined && bound !== null) {
@@ -592,6 +680,27 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       })
     );
 
+    const text: ResolvedNodeText = {};
+    const label = tr(node.props?.labelKey, node.props?.label, `${nodePath}.props.label`);
+    if (label !== undefined) text.label = label;
+    const placeholder = tr(node.props?.placeholderKey, node.props?.placeholder, `${nodePath}.props.placeholder`);
+    if (placeholder !== undefined) text.placeholder = placeholder;
+    const helperText = tr(node.props?.helperTextKey, node.props?.helperText, `${nodePath}.props.helperText`);
+    if (helperText !== undefined) text.helperText = helperText;
+    const a11yLabel = tr(node.accessibility?.labelKey, node.accessibility?.label, `${nodePath}.accessibility.label`);
+    if (a11yLabel !== undefined) text.accessibilityLabel = a11yLabel;
+    const a11yHint = tr(node.accessibility?.hintKey, node.accessibility?.hint, `${nodePath}.accessibility.hint`);
+    if (a11yHint !== undefined) text.accessibilityHint = a11yHint;
+
+    const fieldOptions = node.field
+      ? resolveOptions(node.id, input?.source === 'inputs' ? input.options : node.field.options, input?.optionsSource ?? node.field.optionsSource)
+      : undefined;
+    const tabItems = node.props?.tabItems?.map((item) => ({
+      id: item.id,
+      screenId: item.screenId,
+      label: tr(item.labelKey, item.label, `${nodePath}.props.tabItems(${item.id})`) ?? item.label,
+    }));
+
     const resolved: ResolvedNode = {
       spec: node,
       visible,
@@ -612,6 +721,9 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       boundValue,
       resolvedText,
       resolvedStatusTone,
+      text,
+      ...(fieldOptions ? { options: fieldOptions } : {}),
+      ...(tabItems ? { tabItems } : {}),
       children,
     };
 
@@ -647,6 +759,10 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     return {
       spec: screen,
       visible: screenVisible,
+      title: tr(screen.titleKey, screen.title, `$.screen(${screen.id}).title`) ?? screen.title,
+      ...(screen.subtitle !== undefined || screen.subtitleKey !== undefined
+        ? { subtitle: tr(screen.subtitleKey, screen.subtitle, `$.screen(${screen.id}).subtitle`) }
+        : {}),
       children,
       blockingNodeIds: blockingByScreen.get(screen.id) ?? [],
     };
@@ -671,9 +787,25 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     (requestedScreenId ? screenMap.get(requestedScreenId) : undefined) ?? resolvedScreens[0];
   const activeScreenId = activeScreen?.spec.id ?? '';
 
-  const visibleTabs = (ui.navigation?.tabs ?? []).filter((tab) =>
-    isPresentationLevelVisible(tab.presentationLevel, undefined, presentationMode)
-  );
+  const visibleTabs = (ui.navigation?.tabs ?? [])
+    .filter((tab) => isPresentationLevelVisible(tab.presentationLevel, undefined, presentationMode))
+    .map((tab) => ({ ...tab, label: tr(tab.labelKey, tab.label, `$.navigation.tabs(${tab.id})`) ?? tab.label }));
+
+  const shell: ResolvedShell | undefined = ui.shell
+    ? {
+        id: ui.shell.id,
+        title: tr(ui.shell.titleKey, ui.shell.title, '$.shell.title') ?? ui.shell.title,
+        ...(ui.shell.subtitle !== undefined || ui.shell.subtitleKey !== undefined
+          ? { subtitle: tr(ui.shell.subtitleKey, ui.shell.subtitle, '$.shell.subtitle') }
+          : {}),
+        headerActions: (ui.shell.headerActions ?? []).map((h) => ({
+          id: h.id,
+          label: tr(h.labelKey, h.label, `$.shell.headerActions(${h.id})`) ?? h.label,
+          spec: h,
+        })),
+      }
+    : undefined;
+  diagnostics.push(...translator.diagnostics);
 
   return {
     uiId: ui.id,
@@ -682,6 +814,9 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     presentationMode,
     activeScreenId,
     visibleTabs,
+    shell,
+    translator,
+    language: translator.language,
     screens: resolvedScreens,
     activeScreen,
     effectiveSubmissionState,

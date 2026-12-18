@@ -62,27 +62,38 @@ describe('AUD-SEC-03 characterization: executable and URI policy precision', () 
   const textNode = (text: string) => uiWith([{ id: 'n.t', type: 'text', props: { text } }]);
   const codes = (ui: unknown) => validateUiDefinition(ui).diagnostics.map((d) => d.code);
 
-  it('characterization: rejects a whole-string documentation link in ordinary text (false positive)', () => {
-    expect(codes(textNode('https://example.org/help'))).toContain('REMOTE_RESOURCE_FORBIDDEN');
+  // SUPERSEDED (Stage 2, PTE-AUD-015, ADR 0011): the four characterizations below recorded the
+  // blanket URI policy. Original assertions, kept for history:
+  //   expect(codes(textNode('https://example.org/help'))).toContain('REMOTE_RESOURCE_FORBIDDEN');
+  //   expect(validateUiDefinition(textNode('See https://example.org/help')).valid).toBe(true);
+  //   expect(codes(textNode('Paste the <script> block into your page'))).toContain('EXECUTABLE_CONTENT_FORBIDDEN');
+  //   expect(codes(stateDefaults { endpoint: 'http://127.0.0.1:8080' })).toContain('REMOTE_RESOURCE_FORBIDDEN');
+  //   for content:, intent:, data:image/svg+xml in text: expect(valid).toBe(true);
+  // Replacement expectations: text and data positions accept URLs and prose; whole-value script
+  // URIs (including data:image/svg+xml) are rejected everywhere; resource positions (fonts)
+  // reject every URI scheme, including content: and intent:.
+  it('superseded: a whole-string documentation link in ordinary text is accepted', () => {
+    expect(validateUiDefinition(textNode('https://example.org/help')).valid).toBe(true);
   });
 
   it('characterization: accepts the same link when it is not at the start of the string (inconsistent)', () => {
     expect(validateUiDefinition(textNode('See https://example.org/help')).valid).toBe(true);
   });
 
-  it('characterization: rejects ordinary prose mentioning a <script> tag (false positive)', () => {
-    expect(codes(textNode('Paste the <script> block into your page'))).toContain('EXECUTABLE_CONTENT_FORBIDDEN');
+  it('superseded: ordinary prose mentioning a <script> tag is accepted', () => {
+    expect(validateUiDefinition(textNode('Paste the <script> block into your page')).valid).toBe(true);
   });
 
-  it('characterization: rejects a state default holding a URL as application data (false positive)', () => {
+  it('superseded: a state default holding a URL as application data is accepted', () => {
     const ui = uiWith([], { defaults: { defaultScreenId: 's.main', stateDefaults: { endpoint: 'http://127.0.0.1:8080' } } });
-    expect(codes(ui)).toContain('REMOTE_RESOURCE_FORBIDDEN');
+    expect(validateUiDefinition(ui).valid).toBe(true);
   });
 
-  it('characterization: accepts content:, intent: and data:image/svg+xml URIs (no resource policy for them)', () => {
-    for (const value of ['content://media/external/audio/1', 'intent://scan/#Intent;end', 'data:image/svg+xml;base64,PHN2Zz4=']) {
+  it('superseded: content: and intent: are inert in text but rejected as resources; svg data URIs are rejected', () => {
+    for (const value of ['content://media/external/audio/1', 'intent://scan/#Intent;end']) {
       expect(validateUiDefinition(textNode(value)).valid).toBe(true);
     }
+    expect(codes(textNode('data:image/svg+xml;base64,PHN2Zz4='))).toContain('EXECUTABLE_CONTENT_FORBIDDEN');
   });
 
   // SUPERSEDED (Stage 2, PTE-AUD-026). Original audit characterization, kept for history:

@@ -88,7 +88,11 @@ export function validateScreenFields(
     const usable = list.filter((b) => b.node.relevant && !b.node.degraded);
     const target = usable.find((b) => b.node.visible) ?? usable[0] ?? list[0];
     const node = target.node;
-    const label = node.spec.props?.label ?? def.label ?? node.spec.accessibility?.label ?? key;
+    const label =
+      node.text.label ??
+      resolvedTree.translator.t(def.labelKey, def.label, undefined, `$.inputs.${key}.label`) ??
+      node.text.accessibilityLabel ??
+      key;
     const value = getOwn(resolvedTree.effectiveSubmissionState, key);
     const problems = checkInputValue(def, value, label, { optionSources: resolvedTree.optionSources });
     if (problems.length === 0) continue;
@@ -107,7 +111,8 @@ export function validateScreenFields(
       errors.push({
         nodeId: node.spec.id,
         stateKey: key,
-        message: problem.message,
+        // Hosts localize through `pte.validation.<code>` with {label} and the violated bound.
+        message: resolvedTree.translator.t(`pte.validation.${problem.code}`, problem.message, problem.params) ?? problem.message,
         code: problem.code,
         ...(recovery ? { recovery } : {}),
       });

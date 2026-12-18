@@ -3,6 +3,7 @@ export * from './safe-lookup';
 export * from './safety';
 export * from './compatibility';
 export * from './inputs';
+export * from './localization';
 export * from './validator';
 export * from './builtin-themes';
 export * from './theme-resolver';

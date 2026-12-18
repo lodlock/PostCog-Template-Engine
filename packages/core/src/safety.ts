@@ -22,19 +22,24 @@ export const DEFAULT_INPUT_SAFETY_LIMITS: Required<InputSafetyLimits> = {
 };
 
 const FORBIDDEN_PROPERTY_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
-const EXECUTABLE_PATTERNS = [
-  /^\s*javascript:/i,
-  /^\s*vbscript:/i,
-  /^\s*data:text\/html/i,
-  /<\s*script\b/i,
-  /\bon\w+\s*=\s*['"]/i,
-];
-const REMOTE_URI_PATTERNS = [
-  /^https?:\/\//i,
-  /^wss?:\/\//i,
-  /^ftp:\/\//i,
-  /^file:\/\//i,
-];
+/**
+ * Context-aware string policy (PTE-AUD-015, ADR 0011).
+ *
+ * - text: labels, prose, state defaults, extension data. Shown or passed as data, never
+ *   loaded or executed by PTE. URLs and prose mentioning markup are allowed; a value that is
+ *   itself a script URI is still rejected everywhere.
+ * - identifier: ids, references, routes, state keys. Path traversal and URI schemes are
+ *   rejected (schemas already restrict their shape).
+ * - resource: values the platform resolves automatically (font families). Any URI scheme
+ *   (http, file, content, intent, data, ...), path separators and traversal are rejected:
+ *   resources are referenced only by host-resolved ids (ResourceRef).
+ */
+export type StringContext = 'text' | 'identifier' | 'resource';
+
+/** Whole-value script URIs: rejected in every context. */
+const EXECUTABLE_URI = /^\s*(javascript|vbscript|livescript)\s*:|^\s*data\s*:\s*(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/javascript|application\/javascript)/i;
+const ANY_URI_SCHEME = /^\s*[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const NETWORK_OR_FILE_URI = /^\s*(https?|wss?|ftp|file|content|intent):/i;
 const PATH_TRAVERSAL_PATTERNS = [
   /(^|[\\/])\.\.([\\/]|$)/,
   /^[a-zA-Z]:\\/,
@@ -73,56 +78,52 @@ export function measureUtf8Bytes(input: string): number {
 function checkStringSafety(
   value: string,
   path: string,
-  isIdentifierOrFontOrRef: boolean,
+  context: StringContext,
   diagnostics: PteDiagnostic[]
 ): void {
-  for (const pattern of EXECUTABLE_PATTERNS) {
-    if (pattern.test(value)) {
-      diagnostics.push(
-        createDiagnostic(
-          'EXECUTABLE_CONTENT_FORBIDDEN',
-          'error',
-          path,
-          'Executable scripts or script URIs are forbidden in declarative configurations.'
-        )
-      );
-      return;
-    }
+  if (EXECUTABLE_URI.test(value)) {
+    diagnostics.push(
+      createDiagnostic(
+        'EXECUTABLE_CONTENT_FORBIDDEN',
+        'error',
+        path,
+        'Executable scripts or script URIs are forbidden in declarative configurations.'
+      )
+    );
+    return;
   }
 
-  for (const pattern of REMOTE_URI_PATTERNS) {
-    if (pattern.test(value.trim())) {
-      // Allow JSON Schema $schema identifiers only at root $schema property.
-      if (path !== '$.$schema') {
-        diagnostics.push(
-          createDiagnostic(
-            'REMOTE_RESOURCE_FORBIDDEN',
-            'error',
-            path,
-            'Remote or file URIs are forbidden in offline declarative configurations.'
-          )
-        );
-        return;
-      }
-    }
+  if (context === 'text' || path === '$.$schema') {
+    return;
   }
 
-  if (isIdentifierOrFontOrRef) {
-    for (const pattern of PATH_TRAVERSAL_PATTERNS) {
-      if (pattern.test(value.trim())) {
-        diagnostics.push(
-          createDiagnostic(
-            'PATH_TRAVERSAL_FORBIDDEN',
-            'error',
-            path,
-            'Filesystem path traversal or OS-specific absolute paths are forbidden.'
-          )
-        );
-        return;
-      }
-    }
+  if (context === 'resource' ? ANY_URI_SCHEME.test(value) : NETWORK_OR_FILE_URI.test(value)) {
+    diagnostics.push(
+      createDiagnostic(
+        'REMOTE_RESOURCE_FORBIDDEN',
+        'error',
+        path,
+        'URIs are forbidden here; resources are referenced by host-resolved ids only.'
+      )
+    );
+    return;
+  }
+
+  const trimmed = value.trim();
+  if (PATH_TRAVERSAL_PATTERNS.some((pattern) => pattern.test(trimmed)) || (context === 'resource' && /[\\/]/.test(trimmed))) {
+    diagnostics.push(
+      createDiagnostic(
+        'PATH_TRAVERSAL_FORBIDDEN',
+        'error',
+        path,
+        'Filesystem path traversal or OS-specific absolute paths are forbidden.'
+      )
+    );
   }
 }
+
+/** Keys whose string values the platform resolves as resources. */
+const RESOURCE_KEYS = new Set(['fontFamilySans', 'fontFamilyMono']);
 
 const IDENTIFIER_OR_REF_KEYS = new Set([
   'id',
@@ -138,9 +139,11 @@ const IDENTIFIER_OR_REF_KEYS = new Set([
   'preferredTabId',
   'extends',
   'route',
-  'fontFamilySans',
-  'fontFamilyMono',
   'stateKey',
+  'optionsSource',
+  'textBinding',
+  'statusToneBinding',
+  'badgeBinding',
   'actionId',
 ]);
 
@@ -177,7 +180,7 @@ function sanitizeCloneRecursive(
   path: string,
   depth: number,
   ctx: WalkContext,
-  isRefContext: boolean
+  context: StringContext
 ): unknown {
   if (ctx.aborted) {
     return undefined;
@@ -220,7 +223,7 @@ function sanitizeCloneRecursive(
         );
       }
     }
-    checkStringSafety(value, path, isRefContext, ctx.diagnostics);
+    checkStringSafety(value, path, context, ctx.diagnostics);
     return value;
   }
 
@@ -245,7 +248,7 @@ function sanitizeCloneRecursive(
     ctx.ancestors.add(value);
     const out: unknown[] = [];
     for (let idx = 0; idx < value.length; idx += 1) {
-      out.push(sanitizeCloneRecursive(value[idx], `${path}[${idx}]`, depth + 1, ctx, isRefContext));
+      out.push(sanitizeCloneRecursive(value[idx], `${path}[${idx}]`, depth + 1, ctx, context));
       if (ctx.aborted) break;
     }
     ctx.ancestors.delete(value);
@@ -267,14 +270,19 @@ function sanitizeCloneRecursive(
       );
       continue;
     }
-    const nextRefContext =
-      IDENTIFIER_OR_REF_KEYS.has(key) ||
-      path.endsWith('.hiddenNodeIds') ||
-      path.endsWith('.shownNodeIds') ||
-      path.endsWith('.collapsedPanelIds') ||
-      path.endsWith('.expandedPanelIds') ||
-      path.endsWith('.sectionOrder');
-    const cleaned = sanitizeCloneRecursive(record[key], `${path}.${key}`, depth + 1, ctx, nextRefContext);
+    const nextContext: StringContext = RESOURCE_KEYS.has(key)
+      ? 'resource'
+      : IDENTIFIER_OR_REF_KEYS.has(key) ||
+          path.endsWith('.hiddenNodeIds') ||
+          path.endsWith('.shownNodeIds') ||
+          path.endsWith('.collapsedPanelIds') ||
+          path.endsWith('.expandedPanelIds') ||
+          path.endsWith('.sectionOrder') ||
+          path.endsWith('.requiredCapabilities') ||
+          path.endsWith('.screenIds')
+        ? 'identifier'
+        : 'text';
+    const cleaned = sanitizeCloneRecursive(record[key], `${path}.${key}`, depth + 1, ctx, nextContext);
     if (ctx.aborted) break;
     if (cleaned !== undefined) {
       clean[key] = cleaned;
@@ -346,7 +354,7 @@ export function inspectUntrustedInput<T = unknown>(
     stringBytes: 0,
     aborted: false,
   };
-  const sanitized = sanitizeCloneRecursive(parsed, '$', 0, ctx, false);
+  const sanitized = sanitizeCloneRecursive(parsed, '$', 0, ctx, 'text');
   const ok = !diagnostics.some((d) => d.severity === 'error');
   return {
     ok,

@@ -61,7 +61,9 @@ export type DiagnosticCode =
   | 'CONFIRMATION_REQUIRED'
   | 'ACTION_HANDLER_FAILED'
   | 'THEME_SELECTION_IGNORED'
-  | 'THEME_NOT_FOUND';
+  | 'THEME_NOT_FOUND'
+  | 'MISSING_TRANSLATION'
+  | 'OPTION_SOURCE_MISSING';
 
 export interface PteDiagnostic {
   code: DiagnosticCode;
