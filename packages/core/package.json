@@ -1,0 +1,20 @@
+{
+  "name": "@postcog/core",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Platform-independent validation, layered theme resolution, presentation resolver, action dispatch, and configuration store for PostCog Template Engine.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "react-native": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@cfworker/json-schema": "4.1.9",
+    "@postcog/schemas": "0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  }
+}

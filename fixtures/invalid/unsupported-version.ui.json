@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "99.0.0",
+  "id": "invalid.unsupported-version",
+  "kind": "application",
+  "title": "Future Major Schema",
+  "version": "1.0.0",
+  "screens": [
+    {
+      "id": "screen.one",
+      "route": "/one",
+      "title": "One",
+      "children": []
+    }
+  ]
+}

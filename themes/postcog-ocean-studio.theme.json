@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "postcog.ocean-studio",
+  "name": "Ocean Studio",
+  "version": "1.0.0",
+  "defaultAppearance": "light",
+  "appearances": {
+    "light": {
+      "density": "comfortable",
+      "colors": {
+        "canvas": "#F0F9FF",
+        "surface": "#FFFFFF",
+        "surfaceElevated": "#FFFFFF",
+        "surfaceMuted": "#E0F2FE",
+        "textPrimary": "#0F172A",
+        "textSecondary": "#334155",
+        "textMuted": "#64748B",
+        "textOnAccent": "#FFFFFF",
+        "accent": "#0284C7",
+        "accentMuted": "#BAE6FD",
+        "accentPressed": "#0369A1",
+        "border": "#BAE6FD",
+        "borderStrong": "#7DD3FC",
+        "focus": "#0EA5E9"
+      },
+      "borders": {
+        "radii": {
+          "sm": 6,
+          "md": 10,
+          "lg": 16
+        }
+      }
+    },
+    "dark": {
+      "density": "comfortable",
+      "colors": {
+        "canvas": "#082032",
+        "surface": "#0F2C44",
+        "surfaceElevated": "#153854",
+        "surfaceMuted": "#12324D",
+        "textPrimary": "#F0F9FF",
+        "textSecondary": "#BAE6FD",
+        "textMuted": "#7DD3FC",
+        "textOnAccent": "#041C2C",
+        "accent": "#38BDF8",
+        "accentMuted": "#0C4A6E",
+        "accentPressed": "#0EA5E9",
+        "border": "#1E4D70",
+        "borderStrong": "#0284C7",
+        "focus": "#7DD3FC"
+      },
+      "borders": {
+        "radii": {
+          "sm": 6,
+          "md": 10,
+          "lg": 16
+        }
+      }
+    }
+  }
+}

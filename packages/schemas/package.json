@@ -1,0 +1,17 @@
+{
+  "name": "@postcog/schemas",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Versioned JSON Schema Draft 2020-12 definitions and TypeScript contracts for PostCog Template Engine.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "react-native": "./src/index.ts",
+  "files": [
+    "dist",
+    "schemas"
+  ],
+  "scripts": {
+    "build": "tsc -b && node scripts/emit-json-schemas.cjs",
+    "typecheck": "tsc --noEmit"
+  }
+}

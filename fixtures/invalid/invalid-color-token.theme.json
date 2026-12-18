@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "invalid.bad-color",
+  "name": "Bad Color",
+  "version": "1.0.0",
+  "appearances": {
+    "light": {
+      "colors": {
+        "accent": "expression(alert(1))"
+      }
+    }
+  }
+}

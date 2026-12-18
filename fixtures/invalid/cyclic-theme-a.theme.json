@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "cycle.theme.a",
+  "name": "Cyclic Theme A",
+  "version": "1.0.0",
+  "extends": "cycle.theme.b",
+  "appearances": {
+    "light": {
+      "colors": {
+        "accent": "#2563EB"
+      }
+    }
+  }
+}

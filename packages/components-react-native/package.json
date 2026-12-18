@@ -1,0 +1,24 @@
+{
+  "name": "@postcog/components-react-native",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Accessible React Native semantic component primitives and extensible component registry for PostCog Template Engine.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "react-native": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@postcog/core": "0.1.0",
+    "@postcog/schemas": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "react-native": ">=0.72.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  }
+}

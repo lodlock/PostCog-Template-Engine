@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://postcog.dev/schemas/1.0.0/postcog.host-context.schema.json",
+  "title": "PostCog Host Integration Context",
+  "description": "Generic host-supplied context describing operating mode, profile isolation, capability grants, and customization policy.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "profileId",
+    "appearance",
+    "capabilities",
+    "policy"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "standalone",
+        "hosted"
+      ]
+    },
+    "profileId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+    },
+    "hostId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+    },
+    "appearance": {
+      "type": "string",
+      "enum": [
+        "light",
+        "dark"
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "supported",
+          "authorized"
+        ],
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "authorized": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 240
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "renderModuleShell": {
+          "type": "boolean"
+        },
+        "allowUserThemeCustomization": {
+          "type": "boolean"
+        },
+        "allowUserColorOverrides": {
+          "type": "boolean"
+        },
+        "allowUserDensityOverride": {
+          "type": "boolean"
+        },
+        "allowUserModeSwitch": {
+          "type": "boolean"
+        },
+        "allowUserFieldHiding": {
+          "type": "boolean"
+        },
+        "allowUserSectionReordering": {
+          "type": "boolean"
+        },
+        "allowedActionPrefixes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]+$"
+          }
+        },
+        "moduleThemePolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowModuleThemeOverrides": {
+              "type": "boolean"
+            },
+            "allowAccentOverride": {
+              "type": "boolean"
+            },
+            "allowSurfaceOverride": {
+              "type": "boolean"
+            },
+            "allowTypographyOverride": {
+              "type": "boolean"
+            },
+            "allowSpacingOverride": {
+              "type": "boolean"
+            },
+            "allowBorderOverride": {
+              "type": "boolean"
+            },
+            "allowComponentStyleOverride": {
+              "type": "boolean"
+            },
+            "allowedColorTokens": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "canvas",
+                  "surface",
+                  "surfaceElevated",
+                  "surfaceMuted",
+                  "textPrimary",
+                  "textSecondary",
+                  "textMuted",
+                  "textOnAccent",
+                  "accent",
+                  "accentMuted",
+                  "accentPressed",
+                  "border",
+                  "borderStrong",
+                  "divider",
+                  "focus",
+                  "success",
+                  "successSurface",
+                  "warning",
+                  "warningSurface",
+                  "danger",
+                  "dangerSurface",
+                  "disabledSurface",
+                  "disabledText",
+                  "disabledBorder"
+                ]
+              },
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

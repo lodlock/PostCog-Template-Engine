@@ -1,0 +1,20 @@
+{
+  "name": "@postcog/example-hosted-module-demo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Simulated host application rendering the Music Studio module without duplicating shell chrome.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@postcog/components-react-native": "0.1.0",
+    "@postcog/core": "0.1.0",
+    "@postcog/example-standalone-demo": "0.1.0",
+    "@postcog/renderer-react-native": "0.1.0",
+    "@postcog/schemas": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "react-native": ">=0.72.0"
+  }
+}

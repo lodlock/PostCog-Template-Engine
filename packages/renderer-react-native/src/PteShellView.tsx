@@ -1,0 +1,173 @@
+import React from 'react';
+import { PostCogUiDefinition, ResolvedTheme } from '@postcog/schemas';
+import { ResolvedPresentationTree } from '@postcog/core';
+import { PteRenderCallbacks, resolveMinTouchTarget } from '@postcog/components-react-native';
+import { Pressable, Text, View } from 'react-native';
+
+export interface PteShellViewProps {
+  ui: PostCogUiDefinition;
+  resolvedTree: ResolvedPresentationTree;
+  theme: ResolvedTheme;
+  callbacks: PteRenderCallbacks;
+  children: React.ReactNode;
+}
+
+/**
+ * Standalone application shell rendered only when resolvedTree.renderShell === true.
+ * Suppressed in hosted mode so modules do not create a duplicate toolbar or nav shell.
+ */
+export const PteShellView: React.FC<PteShellViewProps> = ({
+  ui,
+  resolvedTree,
+  theme,
+  callbacks,
+  children,
+}) => {
+  const minTouch = resolveMinTouchTarget(theme);
+  const shellTitle = ui.shell?.title ?? ui.title;
+  const shellSubtitle = ui.shell?.subtitle ?? ui.description;
+  const headerActions = ui.shell?.headerActions ?? [];
+  const navStyle = ui.shell?.navigationStyle ?? 'tabs';
+  const showTabs = navStyle !== 'none' && resolvedTree.visibleTabs.length > 0;
+
+  return (
+    <View
+      testID={`pte-shell-${ui.shell?.id ?? ui.id}`}
+      style={{
+        flex: 1,
+        backgroundColor: theme.colors.canvas,
+      }}
+    >
+      <View
+        testID="pte-shell-header"
+        style={{
+          backgroundColor: theme.colors.surface,
+          borderBottomColor: theme.colors.divider,
+          borderBottomWidth: theme.borders.widths.thin,
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.md,
+          gap: theme.spacing.sm,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: theme.spacing.sm,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              accessibilityRole="header"
+              style={{
+                color: theme.colors.textPrimary,
+                fontFamily: theme.typography.fontFamilySans,
+                fontSize: theme.typography.sizes.lg,
+                lineHeight: theme.typography.lineHeights.lg,
+                fontWeight: theme.typography.weights.bold,
+              }}
+            >
+              {shellTitle}
+            </Text>
+            {shellSubtitle ? (
+              <Text
+                style={{
+                  color: theme.colors.textSecondary,
+                  fontFamily: theme.typography.fontFamilySans,
+                  fontSize: theme.typography.sizes.xs,
+                  lineHeight: theme.typography.lineHeights.xs,
+                }}
+              >
+                {shellSubtitle}
+              </Text>
+            ) : null}
+          </View>
+
+          {headerActions.length > 0 ? (
+            <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
+              {headerActions.map((item) => (
+                <Pressable
+                  key={item.id}
+                  testID={`pte-shell-action-${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  onPress={() => callbacks.onDispatchAction(item.action, item.id)}
+                  style={{
+                    minHeight: minTouch,
+                    paddingHorizontal: theme.spacing.md,
+                    borderRadius: theme.borders.radii[theme.components.button.radiusKey ?? 'md'],
+                    borderWidth: theme.borders.widths.thin,
+                    borderColor: theme.colors.borderStrong,
+                    backgroundColor: theme.colors.surfaceMuted,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: theme.colors.textPrimary,
+                      fontFamily: theme.typography.fontFamilySans,
+                      fontSize: theme.typography.sizes.xs,
+                      fontWeight: theme.typography.weights.semibold,
+                    }}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        {showTabs ? (
+          <View
+            testID="pte-shell-tabs"
+            accessibilityRole="tablist"
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: theme.spacing.xs,
+            }}
+          >
+            {resolvedTree.visibleTabs.map((tab) => {
+              const selected = resolvedTree.activeScreenId === tab.screenId;
+              return (
+                <Pressable
+                  key={tab.id}
+                  testID={`pte-shell-tab-${tab.id}`}
+                  accessibilityRole="tab"
+                  accessibilityLabel={tab.label}
+                  accessibilityState={{ selected }}
+                  onPress={() => callbacks.onSelectScreen(tab.screenId)}
+                  style={{
+                    minHeight: minTouch,
+                    paddingHorizontal: theme.spacing.md,
+                    borderRadius: theme.borders.radii[theme.components.tabs.radiusKey ?? 'md'],
+                    backgroundColor: selected ? theme.colors.accent : theme.colors.surfaceMuted,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: selected ? theme.colors.textOnAccent : theme.colors.textPrimary,
+                      fontFamily: theme.typography.fontFamilySans,
+                      fontSize: theme.typography.sizes.sm,
+                      fontWeight: selected ? theme.typography.weights.semibold : theme.typography.weights.medium,
+                    }}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={{ flex: 1 }}>{children}</View>
+    </View>
+  );
+};

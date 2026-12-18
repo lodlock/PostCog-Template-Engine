@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "fixture.studio-amber",
+  "name": "Studio Amber",
+  "version": "1.0.0",
+  "extends": "postcog.default.dark",
+  "defaultAppearance": "dark",
+  "appearances": {
+    "light": {
+      "density": "compact",
+      "colors": {
+        "accent": "#D97706",
+        "accentMuted": "#FEF3C7",
+        "accentPressed": "#B45309"
+      }
+    },
+    "dark": {
+      "density": "compact",
+      "colors": {
+        "accent": "#F59E0B",
+        "accentMuted": "#451A03",
+        "accentPressed": "#D97706"
+      }
+    }
+  }
+}

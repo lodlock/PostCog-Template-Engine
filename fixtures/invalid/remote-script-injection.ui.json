@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "invalid.remote-script",
+  "kind": "module",
+  "title": "Unsafe Remote Reference",
+  "version": "1.0.0",
+  "screens": [
+    {
+      "id": "screen.one",
+      "route": "/one",
+      "title": "One",
+      "children": [
+        {
+          "id": "bad.text",
+          "type": "text",
+          "props": {
+            "text": "javascript:alert(1)"
+          }
+        }
+      ]
+    }
+  ]
+}

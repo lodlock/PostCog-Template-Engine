@@ -1,0 +1,549 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://postcog.dev/schemas/1.0.0/postcog.user.schema.json",
+  "title": "PostCog User Customization (postcog.user.json)",
+  "description": "Profile-scoped user presentation and theme overrides kept separate from shipped app manifests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "profileId"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "profileId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+    },
+    "updatedAt": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "activeThemeId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+        },
+        "appearance": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "density": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ]
+        },
+        "presentationMode": {
+          "type": "string",
+          "enum": [
+            "basic",
+            "standard",
+            "advanced"
+          ]
+        },
+        "defaultLandingScreenId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+        },
+        "reducedMotion": {
+          "type": "boolean"
+        },
+        "colorOverrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "accent": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "accentMuted": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "accentPressed": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "focus": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "surface": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "canvas": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            }
+          }
+        },
+        "typography": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scaleMultiplier": {
+              "type": "number",
+              "minimum": 0.75,
+              "maximum": 2
+            }
+          }
+        },
+        "componentStyling": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cornerStyle": {
+              "type": "string",
+              "enum": [
+                "sharp",
+                "rounded",
+                "pill"
+              ]
+            }
+          }
+        },
+        "hiddenNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "uniqueItems": true
+        },
+        "shownNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "uniqueItems": true
+        },
+        "collapsedPanelIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "uniqueItems": true
+        },
+        "expandedPanelIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "uniqueItems": true
+        },
+        "sectionOrder": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          }
+        },
+        "navigationPreferences": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preferredTabId": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "collapsedGroupIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+              },
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    },
+    "applications": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "activeThemeId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "appearance": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "density": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "comfortable",
+              "spacious"
+            ]
+          },
+          "presentationMode": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "standard",
+              "advanced"
+            ]
+          },
+          "defaultLandingScreenId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "reducedMotion": {
+            "type": "boolean"
+          },
+          "colorOverrides": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accent": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "accentMuted": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "accentPressed": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "focus": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "surface": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "canvas": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              }
+            }
+          },
+          "typography": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "scaleMultiplier": {
+                "type": "number",
+                "minimum": 0.75,
+                "maximum": 2
+              }
+            }
+          },
+          "componentStyling": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cornerStyle": {
+                "type": "string",
+                "enum": [
+                  "sharp",
+                  "rounded",
+                  "pill"
+                ]
+              }
+            }
+          },
+          "hiddenNodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "shownNodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "collapsedPanelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "expandedPanelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "sectionOrder": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+              },
+              "uniqueItems": true
+            }
+          },
+          "navigationPreferences": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "preferredTabId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+              },
+              "collapsedGroupIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "modules": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "activeThemeId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "appearance": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "density": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "comfortable",
+              "spacious"
+            ]
+          },
+          "presentationMode": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "standard",
+              "advanced"
+            ]
+          },
+          "defaultLandingScreenId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+          },
+          "reducedMotion": {
+            "type": "boolean"
+          },
+          "colorOverrides": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accent": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "accentMuted": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "accentPressed": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "focus": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "surface": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              },
+              "canvas": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64
+              }
+            }
+          },
+          "typography": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "scaleMultiplier": {
+                "type": "number",
+                "minimum": 0.75,
+                "maximum": 2
+              }
+            }
+          },
+          "componentStyling": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cornerStyle": {
+                "type": "string",
+                "enum": [
+                  "sharp",
+                  "rounded",
+                  "pill"
+                ]
+              }
+            }
+          },
+          "hiddenNodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "shownNodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "collapsedPanelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "expandedPanelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "uniqueItems": true
+          },
+          "sectionOrder": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+              },
+              "uniqueItems": true
+            }
+          },
+          "navigationPreferences": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "preferredTabId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+              },
+              "collapsedGroupIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,127}$"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(x-[a-z0-9-]+|[a-z0-9-]+(\\.[a-z0-9-]+)*:[a-zA-Z0-9_-]+)$"
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "invalid.duplicate-ids",
+  "kind": "application",
+  "title": "Duplicate IDs",
+  "version": "1.0.0",
+  "screens": [
+    {
+      "id": "screen.one",
+      "route": "/one",
+      "title": "One",
+      "children": [
+        { "id": "dup.node", "type": "text", "props": { "text": "First" } },
+        { "id": "dup.node", "type": "text", "props": { "text": "Second" } }
+      ]
+    }
+  ]
+}

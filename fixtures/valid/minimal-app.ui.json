@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "fixture.minimal-app",
+  "kind": "application",
+  "title": "Minimal Utility App",
+  "version": "1.0.0",
+  "defaults": {
+    "defaultScreenId": "screen.home"
+  },
+  "screens": [
+    {
+      "id": "screen.home",
+      "route": "/home",
+      "title": "Home",
+      "children": [
+        {
+          "id": "home.heading",
+          "type": "heading",
+          "props": {
+            "text": "Hello PostCog"
+          }
+        }
+      ]
+    }
+  ]
+}

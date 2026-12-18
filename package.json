@@ -1,0 +1,34 @@
+{
+  "name": "postcog-template-engine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "PostCog Template Engine (PTE): declarative JSON UI, layered theming, progressive disclosure, and embeddable React Native renderer.",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "tsc -b && node packages/schemas/scripts/emit-json-schemas.cjs",
+    "build:preview": "npm run build && npm --workspace @postcog/example-dev-preview run build",
+    "typecheck": "tsc -b --force",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview:dev": "npm --workspace @postcog/example-dev-preview run dev",
+    "clean": "tsc -b --clean"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@types/react-test-renderer": "18.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-native": "0.76.9",
+    "react-native-web": "0.19.13",
+    "react-test-renderer": "18.3.1",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}

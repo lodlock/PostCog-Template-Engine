@@ -1,0 +1,53 @@
+export type DiagnosticSeverity = 'error' | 'warning';
+
+export type DiagnosticCode =
+  | 'INVALID_JSON'
+  | 'INPUT_TOO_LARGE'
+  | 'MAX_DEPTH_EXCEEDED'
+  | 'MAX_COMPONENTS_EXCEEDED'
+  | 'UNSAFE_PROPERTY_NAME'
+  | 'EXECUTABLE_CONTENT_FORBIDDEN'
+  | 'REMOTE_RESOURCE_FORBIDDEN'
+  | 'PATH_TRAVERSAL_FORBIDDEN'
+  | 'UNSUPPORTED_SCHEMA_VERSION'
+  | 'SCHEMA_VERSION_MINOR_NEWER'
+  | 'SCHEMA_VALIDATION_ERROR'
+  | 'DUPLICATE_IDENTIFIER'
+  | 'INVALID_SCREEN_REFERENCE'
+  | 'INVALID_COMPONENT_TYPE'
+  | 'INVALID_COLOR_VALUE'
+  | 'INVALID_TOKEN_REFERENCE'
+  | 'TOKEN_ALIAS_CYCLE'
+  | 'THEME_INHERITANCE_CYCLE'
+  | 'THEME_EXTENDS_NOT_FOUND'
+  | 'NULL_VALUE_IGNORED'
+  | 'MODULE_OVERRIDE_BLOCKED_BY_HOST'
+  | 'PROFILE_SCOPE_MISMATCH'
+  | 'CUSTOMIZATION_BLOCKED_PROTECTED_NODE'
+  | 'CUSTOMIZATION_BLOCKED_BY_POLICY'
+  | 'ACTION_NOT_REGISTERED'
+  | 'ACTION_BLOCKED_BY_HOST_POLICY'
+  | 'CAPABILITY_MISSING'
+  | 'CAPABILITY_UNAUTHORIZED'
+  | 'VALIDATION_FAILED'
+  | 'INVALID_IMPORT_PRESERVED_ACTIVE';
+
+export interface PteDiagnostic {
+  code: DiagnosticCode;
+  severity: DiagnosticSeverity;
+  path: string;
+  message: string;
+}
+
+export function createDiagnostic(
+  code: DiagnosticCode,
+  severity: DiagnosticSeverity,
+  path: string,
+  message: string
+): PteDiagnostic {
+  return { code, severity, path, message };
+}
+
+export function hasErrors(diagnostics: readonly PteDiagnostic[]): boolean {
+  return diagnostics.some((item) => item.severity === 'error');
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@postcog/example-dev-preview",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Interactive Vite + react-native-web preview workbench for PostCog Template Engine.",
+  "scripts": {
+    "dev": "vite --port 4173 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@postcog/components-react-native": "0.1.0",
+    "@postcog/core": "0.1.0",
+    "@postcog/example-hosted-module-demo": "0.1.0",
+    "@postcog/example-standalone-demo": "0.1.0",
+    "@postcog/renderer-react-native": "0.1.0",
+    "@postcog/schemas": "0.1.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-native-web": "0.19.13"
+  }
+}

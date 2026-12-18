@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "postcog.high-contrast",
+  "name": "High Contrast Accessible",
+  "version": "1.0.0",
+  "defaultAppearance": "light",
+  "appearances": {
+    "light": {
+      "density": "spacious",
+      "colors": {
+        "canvas": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "surfaceElevated": "#F8FAFC",
+        "surfaceMuted": "#F1F5F9",
+        "textPrimary": "#000000",
+        "textSecondary": "#111111",
+        "textMuted": "#333333",
+        "textOnAccent": "#FFFFFF",
+        "accent": "#0033CC",
+        "accentMuted": "#DBEAFE",
+        "accentPressed": "#002299",
+        "border": "#000000",
+        "borderStrong": "#000000",
+        "divider": "#000000",
+        "focus": "#D97706"
+      },
+      "borders": {
+        "widths": {
+          "thin": 2,
+          "medium": 3,
+          "thick": 4
+        },
+        "radii": {
+          "sm": 2,
+          "md": 4,
+          "lg": 6
+        }
+      },
+      "states": {
+        "focusRingWidth": 3
+      }
+    },
+    "dark": {
+      "density": "spacious",
+      "colors": {
+        "canvas": "#000000",
+        "surface": "#0A0A0A",
+        "surfaceElevated": "#141414",
+        "surfaceMuted": "#1A1A1A",
+        "textPrimary": "#FFFFFF",
+        "textSecondary": "#F3F4F6",
+        "textMuted": "#D1D5DB",
+        "textOnAccent": "#000000",
+        "accent": "#60A5FA",
+        "accentMuted": "#1E3A8A",
+        "accentPressed": "#93C5FD",
+        "border": "#FFFFFF",
+        "borderStrong": "#FFFFFF",
+        "divider": "#9CA3AF",
+        "focus": "#FBBF24"
+      },
+      "borders": {
+        "widths": {
+          "thin": 2,
+          "medium": 3,
+          "thick": 4
+        },
+        "radii": {
+          "sm": 2,
+          "md": 4,
+          "lg": 6
+        }
+      },
+      "states": {
+        "focusRingWidth": 3
+      }
+    }
+  }
+}
