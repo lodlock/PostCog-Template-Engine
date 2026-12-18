@@ -1,0 +1,23 @@
+// Gradle init script for the PTE harness (Stage 3B), passed explicitly with --init-script.
+//
+// Limits native compilation concurrency in every Android module that builds C++ with CMake.
+// The Ninja generator honours CMake job pools (CMAKE_JOB_POOLS / CMAKE_JOB_POOL_COMPILE /
+// CMAKE_JOB_POOL_LINK, CMake >= 3.11), so each Ninja invocation runs at most PTE_NATIVE_JOBS
+// compile jobs and PTE_NATIVE_LINK_JOBS link jobs, whatever its own -j default (cores + 2).
+// Together with --max-workers (concurrent Gradle tasks, hence concurrent Ninja invocations) this
+// bounds the number of compiler processes. build-android.ps1 verifies the pools in the generated
+// build.ninja files after the build.
+def compileJobs = System.getenv('PTE_NATIVE_JOBS') ?: '4'
+def linkJobs = System.getenv('PTE_NATIVE_LINK_JOBS') ?: '2'
+
+allprojects { p ->
+  ['com.android.application', 'com.android.library'].each { pluginId ->
+    p.plugins.withId(pluginId) {
+      p.android.defaultConfig.externalNativeBuild.cmake.arguments(
+        "-DCMAKE_JOB_POOLS=pte_compile=${compileJobs};pte_link=${linkJobs}",
+        "-DCMAKE_JOB_POOL_COMPILE=pte_compile",
+        "-DCMAKE_JOB_POOL_LINK=pte_link"
+      )
+    }
+  }
+}

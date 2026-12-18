@@ -84,13 +84,38 @@ function openTransfer(): SQLiteDatabase {
   return db;
 }
 
-export async function saveTransfer(name: string, json: string): Promise<void> {
+export interface TransferSaveResult {
+  /** `PRAGMA integrity_check` result before closing ("ok" when the file is sound). */
+  integrity: string;
+  /** Journal mode in effect for the write ("delete": no WAL or shared-memory side files). */
+  journalMode: string;
+  /** The connection was closed, so the file on disk is complete and no journal is pending. */
+  closed: true;
+}
+
+/**
+ * Writes the bundle and closes the connection before returning (Stage 3B review: the file must
+ * be closed before 3C copies it off the device). With the rollback journal, a committed and
+ * closed database leaves no `-journal`, `-wal` or `-shm` file behind.
+ */
+export async function saveTransfer(name: string, json: string): Promise<TransferSaveResult> {
   const db = openTransfer();
-  await db.runAsync('INSERT INTO transfer (name, json) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET json = excluded.json', [name, json]);
+  try {
+    await db.runAsync('INSERT INTO transfer (name, json) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET json = excluded.json', [name, json]);
+    const integrity = (await db.getFirstAsync<{ integrity_check: string }>('PRAGMA integrity_check'))?.integrity_check ?? 'unknown';
+    const journalMode = (await db.getFirstAsync<{ journal_mode: string }>('PRAGMA journal_mode'))?.journal_mode ?? 'unknown';
+    return { integrity, journalMode, closed: true };
+  } finally {
+    await db.closeAsync();
+  }
 }
 
 export async function loadTransfer(name: string): Promise<string | undefined> {
   const db = openTransfer();
-  const row = await db.getFirstAsync<{ json: string }>('SELECT json FROM transfer WHERE name = ?', [name]);
-  return row?.json ?? undefined;
+  try {
+    const row = await db.getFirstAsync<{ json: string }>('SELECT json FROM transfer WHERE name = ?', [name]);
+    return row?.json ?? undefined;
+  } finally {
+    await db.closeAsync();
+  }
 }

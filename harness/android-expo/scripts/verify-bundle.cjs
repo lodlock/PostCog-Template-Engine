@@ -8,7 +8,8 @@
 //   or a sibling worktree;
 // - exactly one react and one react-native package root is bundled.
 // Usage: node scripts/verify-bundle.cjs [--dev]   (run after `. scripts/env.ps1`)
-//        node scripts/verify-bundle.cjs --map <file>  (analyze an existing source map only)
+//        node scripts/verify-bundle.cjs --map <file> [--report <name>]  (analyze an existing source
+//        map only, e.g. the Gradle release build's; --report writes artifacts/reports/<name>.json)
 'use strict';
 
 const { execFileSync } = require('node:child_process');
@@ -24,6 +25,9 @@ fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(reportDir, { recursive: true });
 const mapArg = process.argv.indexOf('--map');
 const analyzeOnly = mapArg > 0 ? path.resolve(process.argv[mapArg + 1]) : undefined;
+const reportArg = process.argv.indexOf('--report');
+const reportName = reportArg > 0 ? process.argv[reportArg + 1] : undefined;
+if (reportName !== undefined && !/^[a-z0-9-]+$/.test(reportName)) throw new Error('--report takes a plain name');
 const bundle = path.join(outDir, 'index.android.bundle');
 const map = analyzeOnly ?? `${bundle}.map`;
 const started = Date.now();
@@ -125,7 +129,9 @@ const report = {
   distinctPackages: packages.size,
   problems,
 };
-if (!analyzeOnly) fs.writeFileSync(path.join(reportDir, `bundle-${variant}.json`), JSON.stringify(report, null, 2) + '\n');
+if (!analyzeOnly || reportName) {
+  fs.writeFileSync(path.join(reportDir, `${reportName ?? `bundle-${variant}`}.json`), JSON.stringify(report, null, 2) + '\n');
+}
 console.log(JSON.stringify(report, null, 2));
 if (problems.length) process.exit(1);
 console.log(`PTE_BUNDLE_GRAPH ok (${variant})`);

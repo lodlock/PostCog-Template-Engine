@@ -11,7 +11,8 @@
     "copy-fixtures": "node scripts/copy-fixtures.cjs",
     "verify:metro-config": "node scripts/verify-metro-config.cjs",
     "verify:packed": "node scripts/verify-packed-install.cjs",
-    "verify:bundle": "node scripts/verify-bundle.cjs"
+    "verify:bundle": "node scripts/verify-bundle.cjs",
+    "smoke:compiled": "node scripts/smoke-compiled.cjs"
   },
   "dependencies": {
     "@postcog/components-react-native": "file:vendor/pte/postcog-components-react-native-0.1.0-07e13b84a765.tgz",

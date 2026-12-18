@@ -122,8 +122,9 @@ export function PersistenceScreen() {
           onPress={run('transfer-save', async () => {
             const r = await profile.exportProfile();
             if (!r.ok || !r.json) return { ok: false, problems: r.problems };
-            await saveTransfer('profile', r.json);
-            return { ok: true, bytes: r.json.length };
+            const saved = await saveTransfer('profile', r.json);
+            // 3C copies the file only after this line reports closed: true and integrity "ok".
+            return { ok: saved.integrity === 'ok', bytes: r.json.length, ...saved };
           })}
         />
         <Button

@@ -44,6 +44,45 @@ package.json and lockfile entries, and compares every installed file byte for by
 archive. `vendor/pte/manifest.json` (committed) records the source commit, versions and hashes;
 the archives themselves are not committed and must be re-packed from that commit.
 
+Then execute the installed compiled packages (Stage 3B):
+
+```powershell
+node scripts/smoke-compiled.cjs   # writes artifacts/reports/smoke-compiled.json; prints PTE_COMPILED_SMOKE ok
+```
+
+It runs `node_modules/@postcog/*/dist` directly and fails if any PTE module resolves to the
+TypeScript sources, the monorepo's workspace links or another copy. It covers the public exports,
+slider quantization, read-only behavior, schema validation and presentation resolution, and the
+persistence API. Archive hashes prove the bytes match the archive; this proves the archive's
+compiled code behaves like the source.
+
+## Native builds (Stage 3B)
+
+Never `expo run:android`, `installDebug` or any adb/device task. Debug and release are built one
+after the other, never concurrently.
+
+```powershell
+cd harness/android-expo
+. scripts/env.ps1 -Gradle                         # Gradle/Android homes, JDK, SDK, temp: this process only
+npx expo prebuild --platform android --no-install # regenerates android/ (ignored); package.json is not changed
+pwsh -NoProfile -File scripts/build-android.ps1 -Variant debug   [-Offline]
+pwsh -NoProfile -File scripts/build-android.ps1 -Variant release [-Offline]
+pwsh -NoProfile -File scripts/verify-apk.ps1
+node scripts/verify-bundle.cjs --map artifacts/release-maps/<the .packager.map> --report bundle-gradle-release
+```
+
+- `plugins/with-harness-android.js` (applied by prebuild): arm64-v8a only, no JitPack
+  repository, and the Gradle distribution pinned by its official SHA-256.
+- `build-android.ps1`: writes the repository-local `.gradle-home/gradle.properties` (no daemon,
+  2 workers, no parallel projects, no SDK or JDK auto-download, Kotlin in-process), verifies the
+  generated project, runs the whole build at BelowNormal priority, bounds native compilation with
+  CMake job pools (`scripts/gradle/harness-resources.init.gradle`), samples CPU, memory and disk
+  every 15 s, and stops its own build if free space falls below 50 GB.
+- Signing: both variants use `android/app/debug.keystore`, which is the Expo template's public
+  debug keystore. The release APK is for local testing only and must never be distributed.
+- `verify-apk.ps1`: signature, signer, package, SDK levels, ABI, permissions, manifest facts,
+  16 KB alignment, Hermes bytecode, and the preserved source maps and R8 mapping.
+
 ## Metro
 
 `metro.config.js` makes the harness the only project root and watch folder, resolves modules

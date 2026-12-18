@@ -11,7 +11,7 @@
     "android": {
       "package": "com.postcog.pte.harness",
       "versionCode": 1,
-      "edgeToEdgeEnabled": true,
+      "allowBackup": false,
       "permissions": [],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -26,6 +26,7 @@
     },
     "plugins": [
       "expo-dev-client",
+      "./plugins/with-harness-android",
       "expo-sqlite",
       [
         "expo-build-properties",

@@ -24,10 +24,24 @@ $env:TEMP = $tmp
 $env:TMP = $tmp
 
 if ($Gradle) {
-  # Stage 3B only (not authorized in Stage 3A).
+  # Stage 3B: native builds. Everything Gradle, AGP, Kotlin and the JVM write goes under <h>.
   $env:GRADLE_USER_HOME = Join-Path $harness '.gradle-home'
   $env:ANDROID_USER_HOME = Join-Path $harness '.android-user'
   New-Item -ItemType Directory -Force -Path $env:GRADLE_USER_HOME, $env:ANDROID_USER_HOME | Out-Null
+  # Explicit, read-only toolchain locations (the machine's existing installs; never modified).
+  # Override with PTE_JAVA_HOME / PTE_ANDROID_HOME if they live elsewhere.
+  $jdk = if ($env:PTE_JAVA_HOME) { $env:PTE_JAVA_HOME } else { [Environment]::GetEnvironmentVariable('JAVA_HOME', 'Machine') }
+  $sdk = if ($env:PTE_ANDROID_HOME) { $env:PTE_ANDROID_HOME } else { [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User') }
+  if (-not $jdk -or -not (Test-Path (Join-Path $jdk 'bin\java.exe'))) { throw "JDK not found (set PTE_JAVA_HOME)" }
+  if (-not $sdk -or -not (Test-Path (Join-Path $sdk 'platforms'))) { throw "Android SDK not found (set PTE_ANDROID_HOME)" }
+  $env:JAVA_HOME = $jdk.TrimEnd('\')
+  $env:ANDROID_HOME = $sdk.TrimEnd('\')
+  $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+  # JVM temp files (java.io.tmpdir follows TMP on Windows; set explicitly as well).
+  $env:GRADLE_OPTS = "-Djava.io.tmpdir=$tmp"
+  # No inherited JVM options from the user environment.
+  Remove-Item Env:JAVA_TOOL_OPTIONS, Env:_JAVA_OPTIONS, Env:JDK_JAVA_OPTIONS -ErrorAction SilentlyContinue
+  $env:Path = "$($env:JAVA_HOME)\bin;$($env:Path)"
 }
 
 Write-Host "PTE harness environment set for this process (harness: $harness)"
