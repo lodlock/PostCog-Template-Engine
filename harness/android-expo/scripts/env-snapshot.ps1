@@ -1,7 +1,9 @@
 # Read-only snapshot of shared locations that Stage 3B must not change.
 # Usage: pwsh -File scripts/env-snapshot.ps1 -Out <absolute json path>
-# Records only names, sizes and modification times (never file contents) so that a later snapshot
-# can be compared. Does not read ~/.gradle/gradle.properties.
+# Records names, sizes and modification times, and [3C] the SHA-256 of small files (<= 64 KiB, for
+# example the SDK's .knownPackages index) so that a same-size rewrite is detectable. Contents are
+# never stored. Files that may hold secrets are never opened: gradle.properties (signing
+# credentials), adb keys, keystores and anything named like a key or credential.
 param([Parameter(Mandatory)][string]$Out)
 
 $ErrorActionPreference = 'Stop'
@@ -9,6 +11,8 @@ $userHome = [Environment]::GetFolderPath('UserProfile')
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User') }
 $jdk = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'Machine')
 $sysTemp = [Environment]::GetEnvironmentVariable('TEMP', 'User')
+
+$secretNames = '(?i)^gradle\.properties$|key|credential|secret|token|password|\.(jks|keystore|p12|pfx|pem)$'
 
 function Get-Entries([string]$dir, [int]$depth) {
   if (-not (Test-Path -LiteralPath $dir)) { return @() }
@@ -19,6 +23,9 @@ function Get-Entries([string]$dir, [int]$depth) {
         dir = $_.PSIsContainer
         size = if ($_.PSIsContainer) { $null } else { $_.Length }
         mtime = $_.LastWriteTimeUtc.ToString('o')
+        sha256 = if (-not $_.PSIsContainer -and $_.Length -le 65536 -and $_.Name -notmatch $secretNames) {
+          (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+        } else { $null }
       }
     }
 }

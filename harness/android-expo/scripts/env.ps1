@@ -12,6 +12,10 @@ $tmp = Join-Path $harness '.tmp'
 New-Item -ItemType Directory -Force -Path $tmp, (Join-Path $harness '.expo-home') | Out-Null
 
 $env:npm_config_cache = Join-Path $base '.npm-cache'
+# [3C] npm debug logs and any accidental global prefix stay in the harness, never in the user profile.
+$env:npm_config_logs_dir = Join-Path $tmp 'npm-logs'
+$env:npm_config_prefix = Join-Path $tmp 'npm-prefix'
+New-Item -ItemType Directory -Force -Path $env:npm_config_logs_dir, $env:npm_config_prefix | Out-Null
 $env:npm_config_update_notifier = 'false'
 $env:npm_config_fund = 'false'
 $env:npm_config_audit = 'false'

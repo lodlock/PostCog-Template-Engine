@@ -10,7 +10,21 @@ and device access belong to Stage 3B/3C and need separate approval.**
 
 ## Isolation
 
-Dot-source the environment script in every PowerShell session that works on the harness:
+**Run every npm, npx, Expo or node command through the wrapper** (from any shell):
+
+```powershell
+pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 npm run typecheck
+pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 expo --version
+pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 --pte-cwd <dir inside the worktree> npx tsc --noEmit
+```
+
+The wrapper applies `env.ps1` in its own process, verifies that every isolation variable resolves
+inside the repository, refuses global installs and npm commands that write user configuration or
+publish, runs in an explicit working directory, and tees output to `.tmp/logs/`. It compares the
+user-level npm log folder, `~/.expo` and `~/.npmrc` before and after, and exits with code 90 if
+any of them changed. npm's own debug logs go to `.tmp/npm-logs`.
+
+`env.ps1` can still be dot-sourced directly for Gradle work (`build-android.ps1` does this):
 
 ```powershell
 . harness/android-expo/scripts/env.ps1
@@ -107,3 +121,12 @@ container).
 Measurements are logged as `PTE_STAGE3_MEASUREMENT {json}` lines and harness events as
 `PTE_HARNESS <screen> ...`; Stage 3C collects them from logcat. Render counts use a counting
 component registry because React Profiler callbacks do not run in production builds.
+
+## Device sessions (Stage 3C)
+
+Every phone command goes through `scripts/device/adb-safe.ps1`, and the session journal is kept
+by `scripts/device/s1-session.ps1` in `docs/stage3/s1/sessions/<session>/`. The wrapper uses only
+the adb executable that owns the running server (checked before every command), adds the
+confirmed serial to every device command, refuses anything outside the S1 policy, and journals
+every change with its restoration. `scripts/device/test-adb-safe-policy.ps1` checks the policy
+without touching a device. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.
