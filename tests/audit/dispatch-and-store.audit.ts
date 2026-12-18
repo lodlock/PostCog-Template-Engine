@@ -69,27 +69,39 @@ describe('AUD-DSP-03 validated state and submitted state are the same snapshot',
     }
   });
 
-  it('characterization: a stale tree from another profile is accepted without a profile check', async () => {
+  // SUPERSEDED (Stage 2, ADR 0008): this characterization recorded that a tree resolved for
+  // profile A was dispatched under profile B. Original assertions:
+  //   expect(res.dispatched).toBe(true);
+  //   expect(res.result).toBe('profile.b');
+  // Replacement expectation: the dispatch is refused with STALE_DISPATCH.
+  it('a stale tree from another profile is refused (superseded characterization)', async () => {
     const registry = createActionRegistry({ 'music.generate': (req) => req.profileId });
     const treeForA = resolvePresentationTree({ ui: promptUi, hostContext: standalone('profile.a'), state: { prompt: 'a' } });
     const res = await dispatchDeclarativeAction({
       ui: promptUi, hostContext: standalone('profile.b'), resolvedTree: treeForA, registry,
       binding: { actionId: 'music.generate' }, sourceNodeId: 'n.go', screenId: 's.main', state: { prompt: 'a' },
     });
-    expect(res.dispatched).toBe(true);
-    expect(res.result).toBe('profile.b');
+    expect(res.dispatched).toBe(false);
+    expect(res.diagnostics.map((d) => d.code)).toContain('STALE_DISPATCH');
   });
 
-  it('characterization: a throwing handler rejects the dispatch promise (no structured diagnostic)', async () => {
+  // SUPERSEDED (Stage 2, ADR 0008): this characterization recorded that a throwing handler
+  // rejected the dispatch promise with the raw error. Original assertion:
+  //   await expect(dispatchDeclarativeAction(...)).rejects.toThrow('handler failed');
+  // Replacement expectation: dispatch resolves with a structured, sanitized failure
+  // (ACTION_HANDLER_FAILED) and the raw error text appears nowhere in the result.
+  it('a throwing handler yields a structured, sanitized failure (superseded characterization)', async () => {
     const registry = createActionRegistry({ 'music.generate': () => { throw new Error('handler failed: secret=abc'); } });
     const hostContext = standalone();
-    const tree = resolvePresentationTree({ ui: promptUi, hostContext, state: { prompt: 'x' } });
-    await expect(
-      dispatchDeclarativeAction({
-        ui: promptUi, hostContext, resolvedTree: tree, registry,
-        binding: { actionId: 'music.generate' }, sourceNodeId: 'n.go', screenId: 's.main', state: { prompt: 'x' },
-      })
-    ).rejects.toThrow('handler failed');
+    const state = { prompt: 'x', ready: true };
+    const tree = resolvePresentationTree({ ui: promptUi, hostContext, state });
+    const res = await dispatchDeclarativeAction({
+      ui: promptUi, hostContext, resolvedTree: tree, registry,
+      binding: { actionId: 'music.generate' }, sourceNodeId: 'n.go', screenId: 's.main', state,
+    });
+    expect(res.dispatched).toBe(false);
+    expect(res.diagnostics.map((d) => d.code)).toContain('ACTION_HANDLER_FAILED');
+    expect(JSON.stringify(res)).not.toContain('secret=abc');
   });
 
   it('positive: unregistered and prototype-named action ids never resolve to a function', async () => {

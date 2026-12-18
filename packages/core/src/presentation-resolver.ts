@@ -112,6 +112,12 @@ export interface ResolvedPresentationTree {
   optionSources?: Record<string, SelectOptionSpec[]>;
   /** Profile the tree was resolved for; dispatch rejects a tree from another profile. */
   profileId: string;
+  /** Presentation inputs besides state, reused by dispatch to resolve its fresh snapshot. */
+  resolvedWith: {
+    userCustomization?: PostCogUserCustomization;
+    sessionCollapsedState?: Record<string, boolean>;
+    revealNodeIds?: string[];
+  };
   diagnostics: PteDiagnostic[];
 }
 
@@ -683,6 +689,11 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     inputDefinitions: Object.fromEntries(inputDefs),
     optionSources: options.optionSources,
     profileId: hostContext.profileId,
+    resolvedWith: {
+      userCustomization: options.userCustomization,
+      sessionCollapsedState,
+      revealNodeIds: options.revealNodeIds,
+    },
     diagnostics,
   };
 }
