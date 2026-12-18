@@ -5,7 +5,15 @@
   "description": "Versioned JSON Schema Draft 2020-12 definitions and TypeScript contracts for PostCog Template Engine.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "react-native": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./schemas/*": "./schemas/*"
+  },
+  "sideEffects": false,
   "files": [
     "dist",
     "schemas"

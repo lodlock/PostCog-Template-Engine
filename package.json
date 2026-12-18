@@ -19,7 +19,8 @@
     "test:react18": "node scripts/install-react18-compat.cjs && vitest run --config vitest.react18.config.ts",
     "test:watch": "vitest",
     "preview:dev": "npm --workspace @postcog/example-dev-preview run dev",
-    "clean": "tsc -b --clean"
+    "clean": "tsc -b --clean",
+    "test:packed": "node scripts/verify-packed-packages.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

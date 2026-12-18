@@ -5,7 +5,14 @@
   "description": "Platform-independent validation, layered theme resolution, presentation resolver, action dispatch, and configuration store for PostCog Template Engine.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "react-native": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
   "files": [
     "dist"
   ],

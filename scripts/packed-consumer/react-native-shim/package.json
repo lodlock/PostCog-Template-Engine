@@ -1,0 +1,7 @@
+{
+  "name": "react-native",
+  "version": "0.0.0-pte-node-shim",
+  "private": true,
+  "description": "Minimal CommonJS stand-in for react-native so packed PTE packages can be exercised in plain Node. Not React Native.",
+  "main": "index.js"
+}

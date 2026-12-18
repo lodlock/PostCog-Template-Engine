@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "packed.consumer",
+  "kind": "module",
+  "moduleId": "packed.module",
+  "title": "Packed consumer",
+  "version": "1.0.0",
+  "defaults": { "defaultScreenId": "s.main" },
+  "screens": [
+    {
+      "id": "s.main",
+      "route": "/main",
+      "title": "Main",
+      "children": [
+        { "id": "n.prompt", "type": "text-input", "field": { "stateKey": "prompt", "required": true }, "props": { "label": "Prompt" } },
+        { "id": "n.go", "type": "button", "action": { "actionId": "packed.run" }, "props": { "label": "Run" } }
+      ]
+    }
+  ]
+}
