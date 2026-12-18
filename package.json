@@ -12,23 +12,23 @@
     "build": "tsc -b && node packages/schemas/scripts/emit-json-schemas.cjs",
     "build:preview": "npm run build && npm --workspace @postcog/example-dev-preview run build",
     "typecheck": "tsc -b --force",
+    "typecheck:preview": "tsc -p examples/dev-preview/tsconfig.json",
     "test": "vitest run",
+    "test:audit": "vitest run --config vitest.audit.config.ts",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
+    "test:react18": "node scripts/install-react18-compat.cjs && vitest run --config vitest.react18.config.ts",
     "test:watch": "vitest",
     "preview:dev": "npm --workspace @postcog/example-dev-preview run dev",
     "clean": "tsc -b --clean"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "@types/react": "18.3.12",
-    "@types/react-dom": "18.3.1",
-    "@types/react-test-renderer": "18.3.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "react-native": "0.76.9",
-    "react-native-web": "0.19.13",
-    "react-test-renderer": "18.3.1",
-    "typescript": "5.9.3",
-    "vite": "6.4.6",
+    "@types/react": "19.3.3",
+    "@types/react-test-renderer": "19.3.1",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-test-renderer": "19.3.0",
+    "typescript": "6.0.3",
     "vitest": "3.2.7"
   }
 }

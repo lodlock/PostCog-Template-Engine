@@ -24,6 +24,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: [path.resolve(__dirname, 'tests/helpers/silence-known-warnings.ts')],
     include: ['tests/audit/**/*.audit.ts', 'tests/audit/**/*.audit.tsx'],
   },
 });
