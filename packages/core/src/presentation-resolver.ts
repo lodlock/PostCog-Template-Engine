@@ -2,6 +2,7 @@ import {
   ComponentNodeSpec,
   HiddenValuePolicy,
   JsonPrimitive,
+  SelectOptionSpec,
   PostCogHostContextData,
   PostCogUiDefinition,
   PostCogUserCustomization,
@@ -11,22 +12,52 @@ import {
   ScreenNodeSpec,
   TabItemSpec,
 } from '@postcog/schemas';
+import { getDegradedInfo } from './compatibility';
 import { AppStateMap, evaluateCondition } from './conditions';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
+import {
+  buildEffectiveInputDefinitions,
+  checkInputValue,
+  collectFieldBindings,
+  EffectiveInputDefinition,
+  InputValue,
+} from './inputs';
 import { getOwn, hasOwn } from './safe-lookup';
+
+/**
+ * Why a hidden node is hidden, as it matters for values (ADR 0007):
+ * - irrelevant: declared applicability (`visibility`), unsupported or unauthorized capability.
+ *   Its value is excluded from submission and it is never required.
+ * - user: hidden by the user's customization. Its value stays relevant.
+ * - presentation: hidden by presentation mode or `displayWhen`. Its value stays relevant.
+ */
+export type HiddenCategory = 'irrelevant' | 'user' | 'presentation';
 
 export interface ResolvedNode {
   spec: ComponentNodeSpec;
   visible: boolean;
+  /** The node's own reason. Descendants of a hidden node carry no own reason (see hiddenCategory). */
   hiddenByReason?:
     | 'presentation-mode'
+    | 'display-condition'
     | 'condition'
     | 'capability-unsupported'
     | 'capability-unauthorized'
     | 'user-hidden';
+  /** Own or inherited category when hidden; undefined when visible. */
+  hiddenCategory?: HiddenCategory;
+  /** False when the node (or an ancestor) is irrelevant to the current operation. */
+  relevant: boolean;
+  /** The node (or an ancestor) could not be understood; rendered as an unavailable fallback. */
+  degraded: boolean;
+  degradedReasons?: string[];
+  /** Forced visible/expanded by `revealNodeIds` (validation recovery). */
+  revealed: boolean;
   enabled: boolean;
-  disabledByReason?: 'condition' | 'capability-unsupported' | 'capability-unauthorized';
+  disabledByReason?: 'condition' | 'capability-unsupported' | 'capability-unauthorized' | 'degraded';
   collapsed: boolean;
+  /** Effective input semantics for a bound field node. */
+  input?: EffectiveInputDefinition;
   protectedFromHiding: boolean;
   protectedReason?: ProtectedReason;
   missingCapabilities: string[];
@@ -41,6 +72,22 @@ export interface ResolvedScreen {
   spec: ScreenNodeSpec;
   visible: boolean;
   children: ResolvedNode[];
+  /**
+   * Required nodes that cannot work here (degraded, or required capability missing).
+   * A screen with blocking nodes is shown degraded and its actions do not dispatch.
+   */
+  blockingNodeIds: string[];
+}
+
+export interface InputSubmissionInfo {
+  status: 'submitted' | 'excluded';
+  /** visible: at least one bound node is visible. hidden: all relevant bound nodes are hidden. */
+  binding: 'visible' | 'hidden' | 'irrelevant' | 'degraded' | 'unbound';
+  hiddenCategory?: 'user' | 'presentation';
+  reason?: 'irrelevant' | 'degraded' | 'omitted' | 'no-default' | 'dropped-invalid';
+  defaultApplied?: boolean;
+  /** The hidden-value policy actually applied (after required-field correction). */
+  appliedPolicy?: HiddenValuePolicy;
 }
 
 export interface ResolvedPresentationTree {
@@ -52,7 +99,19 @@ export interface ResolvedPresentationTree {
   visibleTabs: TabItemSpec[];
   screens: ResolvedScreen[];
   activeScreen?: ResolvedScreen;
+  /**
+   * The values a submission from this tree carries: the validated snapshot (ADR 0008).
+   * Irrelevant values are excluded; hidden relevant values follow their policy and defaults.
+   */
   effectiveSubmissionState: Record<string, JsonPrimitive | JsonPrimitive[] | undefined>;
+  /** Per state key: whether and why a value is submitted. */
+  submission: Record<string, InputSubmissionInfo>;
+  /** Effective input definitions keyed by state key. */
+  inputDefinitions: Record<string, EffectiveInputDefinition>;
+  /** Runtime option lists used for option validation. */
+  optionSources?: Record<string, SelectOptionSpec[]>;
+  /** Profile the tree was resolved for; dispatch rejects a tree from another profile. */
+  profileId: string;
   diagnostics: PteDiagnostic[];
 }
 
@@ -63,6 +122,14 @@ export interface ResolvePresentationOptions {
   state: AppStateMap;
   activeScreenId?: string;
   sessionCollapsedState?: Record<string, boolean>;
+  /**
+   * Node ids to force visible and expanded (with their ancestors), overriding user hiding,
+   * presentation mode, displayWhen and collapse. Used to recover from validation errors on
+   * hidden relevant fields. Never overrides irrelevance or capability checks.
+   */
+  revealNodeIds?: string[];
+  /** Host-supplied runtime option lists keyed by `optionsSource` id. */
+  optionSources?: Record<string, SelectOptionSpec[]>;
 }
 
 const MODE_RANK: Record<PresentationMode, number> = {
@@ -85,18 +152,25 @@ function isPresentationLevelVisible(
   return MODE_RANK[activeMode] >= MODE_RANK[level];
 }
 
-function getProtectedReason(node: ComponentNodeSpec): ProtectedReason | undefined {
+function getProtectedReason(
+  node: ComponentNodeSpec,
+  defs: Map<string, EffectiveInputDefinition>
+): ProtectedReason | undefined {
   if (node.customization?.protectedReason) {
     return node.customization.protectedReason;
   }
-  if (node.field?.required) {
+  const key = node.field?.stateKey;
+  if (key && defs.get(key)?.required) {
+    return 'required-control';
+  }
+  if (node.required) {
     return 'required-control';
   }
   return undefined;
 }
 
-function isProtectedFromHiding(node: ComponentNodeSpec): boolean {
-  if (getProtectedReason(node) !== undefined) {
+function isProtectedFromHiding(node: ComponentNodeSpec, defs: Map<string, EffectiveInputDefinition>): boolean {
+  if (getProtectedReason(node, defs) !== undefined) {
     return true;
   }
   // Controls/sections are protected unless explicitly marked hideable: true
@@ -284,12 +358,55 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     }
   }
 
-  const effectiveSubmissionState: Record<string, JsonPrimitive | JsonPrimitive[] | undefined> = {
-    ...state,
-  };
-  const stateDefaults = ui.defaults?.stateDefaults ?? {};
+  const inputDefs = buildEffectiveInputDefinitions(ui, collectFieldBindings(ui), diagnostics);
 
-  const resolveNode = (node: ComponentNodeSpec, parentVisible: boolean): ResolvedNode => {
+  // Ancestor index: protected-descendant checks and the reveal path.
+  const parentOf = new Map<string, string>();
+  const protectedDescendant = new Map<string, boolean>();
+  const indexNode = (node: ComponentNodeSpec, parentId: string | undefined): boolean => {
+    if (parentId) parentOf.set(node.id, parentId);
+    let anyProtected = false;
+    for (const child of node.children ?? []) {
+      const childProtected = indexNode(child, node.id);
+      anyProtected = anyProtected || childProtected;
+    }
+    protectedDescendant.set(node.id, anyProtected);
+    return anyProtected || getProtectedReason(node, inputDefs) !== undefined;
+  };
+  for (const screen of ui.screens) {
+    for (const child of screen.children) indexNode(child, undefined);
+  }
+
+  const revealSet = new Set<string>();
+  for (const id of options.revealNodeIds ?? []) {
+    let current: string | undefined = id;
+    let guard = 0;
+    while (current !== undefined && !revealSet.has(current) && guard++ < 10000) {
+      revealSet.add(current);
+      current = parentOf.get(current);
+    }
+  }
+
+  interface ParentContext {
+    visible: boolean;
+    hiddenCategory?: HiddenCategory;
+    irrelevant: boolean;
+    degraded: boolean;
+    screenId: string;
+    /** Ids from the screen root to the parent that are hidden (relevant) or collapsed. */
+    revealPath: string[];
+  }
+
+  interface BindingOccurrence {
+    key: string;
+    node: ResolvedNode;
+    screenId: string;
+    revealPath: string[];
+  }
+  const occurrences: BindingOccurrence[] = [];
+  const blockingByScreen = new Map<string, string[]>();
+
+  const resolveNode = (node: ComponentNodeSpec, parent: ParentContext): ResolvedNode => {
     const missingCapabilities: string[] = [];
     const unauthorizedCapabilities: string[] = [];
 
@@ -302,13 +419,19 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       }
     }
 
-    const protectedReason = getProtectedReason(node);
-    const protectedFromHiding = isProtectedFromHiding(node);
+    const protectedReason = getProtectedReason(node, inputDefs);
+    const protectedFromHiding = isProtectedFromHiding(node, inputDefs);
+    const revealed = revealSet.has(node.id);
+    const applicable = !node.visibility || evaluateCondition(node.visibility, state, hostContext.capabilities);
+    const capabilityBlocked = missingCapabilities.length > 0 || unauthorizedCapabilities.length > 0;
+    const irrelevant = parent.irrelevant || capabilityBlocked || !applicable;
+    const degradedInfo = getDegradedInfo(node);
+    const degraded = parent.degraded || degradedInfo !== undefined;
 
-    let visible = parentVisible;
+    let visible = parent.visible;
     let hiddenByReason: ResolvedNode['hiddenByReason'];
 
-    if (visible && !isPresentationLevelVisible(node.presentationLevel, node.visibleInModes, presentationMode)) {
+    if (visible && !revealed && !isPresentationLevelVisible(node.presentationLevel, node.visibleInModes, presentationMode)) {
       visible = false;
       hiddenByReason = 'presentation-mode';
     }
@@ -321,9 +444,14 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       hiddenByReason = 'capability-unauthorized';
     }
 
-    if (visible && node.visibility && !evaluateCondition(node.visibility, state, hostContext.capabilities)) {
+    if (visible && !applicable) {
       visible = false;
       hiddenByReason = 'condition';
+    }
+
+    if (visible && !revealed && node.displayWhen && !evaluateCondition(node.displayWhen, state, hostContext.capabilities)) {
+      visible = false;
+      hiddenByReason = 'display-condition';
     }
 
     if (visible && userPrefs.hiddenSet.has(node.id)) {
@@ -345,10 +473,28 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
             `Protected node "${node.id}" (${protectedReason ?? 'non-hideable'}) cannot be hidden.`
           )
         );
-      } else {
+      } else if (protectedDescendant.get(node.id)) {
+        // PTE-AUD-018: hiding a container must not hide protected controls inside it.
+        diagnostics.push(
+          createDiagnostic(
+            'CUSTOMIZATION_BLOCKED_PROTECTED_NODE',
+            'warning',
+            `$.userCustomization.hiddenNodeIds(${node.id})`,
+            `"${node.id}" contains protected controls and cannot be hidden.`
+          )
+        );
+      } else if (!revealed) {
         visible = false;
         hiddenByReason = 'user-hidden';
       }
+    }
+
+    let hiddenCategory: HiddenCategory | undefined;
+    if (!visible) {
+      if (irrelevant) hiddenCategory = 'irrelevant';
+      else if (hiddenByReason === 'user-hidden') hiddenCategory = 'user';
+      else if (hiddenByReason) hiddenCategory = 'presentation';
+      else hiddenCategory = parent.hiddenCategory ?? 'presentation';
     }
 
     // Enabled state (separate from visibility)
@@ -374,6 +520,11 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       disabledByReason = 'condition';
     }
 
+    if (degraded) {
+      enabled = false;
+      disabledByReason = 'degraded';
+    }
+
     // Collapsed state for collapsible panels
     let collapsed = node.customization?.defaultCollapsed ?? false;
     if (userPrefs.collapsedSet.has(node.id)) collapsed = true;
@@ -381,23 +532,17 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     if (sessionCollapsedState && hasOwn(sessionCollapsedState, node.id)) {
       collapsed = sessionCollapsedState[node.id] === true;
     }
+    if (revealed) collapsed = false;
 
-    // Bound field value and hidden-value policy
-    let boundValue: JsonPrimitive | JsonPrimitive[] | undefined;
-    if (node.field?.stateKey) {
-      boundValue = getOwn(state, node.field.stateKey);
-      if (!visible) {
-        const policy: HiddenValuePolicy = node.field.hiddenValuePolicy ?? 'preserve-and-validate';
-        if (policy === 'omit-when-hidden') {
-          delete effectiveSubmissionState[node.field.stateKey];
-        } else if (policy === 'use-default-when-hidden') {
-          effectiveSubmissionState[node.field.stateKey] = getOwn(stateDefaults, node.field.stateKey);
-        } else {
-          // preserve-and-validate / preserve-skip-optional keep existing state value
-          effectiveSubmissionState[node.field.stateKey] = getOwn(state, node.field.stateKey);
-        }
-      }
+    const input = node.field?.stateKey ? inputDefs.get(node.field.stateKey) : undefined;
+    const isRequiredHere = node.required === true || input?.required === true;
+    if (isRequiredHere && !parent.irrelevant && (degraded || capabilityBlocked)) {
+      const list = blockingByScreen.get(parent.screenId) ?? [];
+      list.push(node.id);
+      blockingByScreen.set(parent.screenId, list);
     }
+
+    const boundValue = node.field?.stateKey ? getOwn(state, node.field.stateKey) : undefined;
 
     let resolvedText = node.props?.text;
     if (node.props?.textBinding) {
@@ -428,15 +573,32 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       allowReordering
     );
 
-    const children = orderedChildren.map((child) => resolveNode(child, visible));
+    const selfNeedsReveal = (!visible && !irrelevant) || collapsed;
+    const revealPath = selfNeedsReveal ? [...parent.revealPath, node.id] : parent.revealPath;
+    const children = orderedChildren.map((child) =>
+      resolveNode(child, {
+        visible,
+        hiddenCategory,
+        irrelevant,
+        degraded,
+        screenId: parent.screenId,
+        revealPath,
+      })
+    );
 
-    return {
+    const resolved: ResolvedNode = {
       spec: node,
       visible,
       hiddenByReason,
+      hiddenCategory,
+      relevant: !irrelevant,
+      degraded,
+      degradedReasons: degradedInfo?.reasons,
+      revealed,
       enabled,
       disabledByReason,
       collapsed,
+      input,
       protectedFromHiding,
       protectedReason,
       missingCapabilities,
@@ -446,6 +608,16 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       resolvedStatusTone,
       children,
     };
+
+    if (node.field?.stateKey) {
+      occurrences.push({
+        key: node.field.stateKey,
+        node: resolved,
+        screenId: parent.screenId,
+        revealPath: !visible && !irrelevant ? [...parent.revealPath, node.id] : parent.revealPath,
+      });
+    }
+    return resolved;
   };
 
   const resolvedScreens: ResolvedScreen[] = ui.screens.map((screen) => {
@@ -456,12 +628,31 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
       userPrefs.sectionOrder.get(screen.id),
       allowReordering
     );
+    const children = orderedScreenChildren.map((child) =>
+      resolveNode(child, {
+        visible: screenVisible,
+        hiddenCategory: screenVisible ? undefined : 'presentation',
+        irrelevant: false,
+        degraded: false,
+        screenId: screen.id,
+        revealPath: [],
+      })
+    );
     return {
       spec: screen,
       visible: screenVisible,
-      children: orderedScreenChildren.map((child) => resolveNode(child, screenVisible)),
+      children,
+      blockingNodeIds: blockingByScreen.get(screen.id) ?? [],
     };
   });
+
+  const { effectiveSubmissionState, submission } = computeSubmission(
+    state,
+    inputDefs,
+    occurrences,
+    options.optionSources,
+    diagnostics
+  );
 
   const screenMap = new Map(resolvedScreens.map((s) => [s.spec.id, s]));
   const requestedScreenId =
@@ -488,6 +679,142 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     screens: resolvedScreens,
     activeScreen,
     effectiveSubmissionState,
+    submission,
+    inputDefinitions: Object.fromEntries(inputDefs),
+    optionSources: options.optionSources,
+    profileId: hostContext.profileId,
     diagnostics,
   };
+}
+
+function defineOwn<T>(target: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/**
+ * Second pass: the submission value of every state key, computed per key from all of its
+ * bindings at once, so the outcome does not depend on component order (PTE-AUD-019).
+ */
+function computeSubmission(
+  state: AppStateMap,
+  defs: Map<string, EffectiveInputDefinition>,
+  occurrences: Array<{ key: string; node: ResolvedNode }>,
+  optionSources: Record<string, SelectOptionSpec[]> | undefined,
+  diagnostics: PteDiagnostic[]
+): {
+  effectiveSubmissionState: Record<string, JsonPrimitive | JsonPrimitive[] | undefined>;
+  submission: Record<string, InputSubmissionInfo>;
+} {
+  const values: Record<string, JsonPrimitive | JsonPrimitive[] | undefined> = {};
+  const submission: Record<string, InputSubmissionInfo> = {};
+  const byKey = new Map<string, ResolvedNode[]>();
+  for (const occ of occurrences) {
+    const list = byKey.get(occ.key) ?? [];
+    list.push(occ.node);
+    byKey.set(occ.key, list);
+  }
+
+  // Unbound, undeclared host state passes through unchanged.
+  for (const key of Object.keys(state)) {
+    if (byKey.has(key) || defs.has(key)) continue;
+    const value = state[key];
+    if (value === undefined) continue;
+    defineOwn(values, key, value);
+    defineOwn(submission, key, { status: 'submitted', binding: 'unbound' });
+  }
+
+  for (const [key, def] of defs) {
+    const nodes = byKey.get(key) ?? [];
+    const current = getOwn(state, key) as InputValue;
+
+    if (nodes.length === 0) {
+      // Declared in `inputs` with no control: submitted as is, default when absent.
+      const value = current !== undefined ? current : def.default;
+      if (value !== undefined) defineOwn(values, key, value);
+      defineOwn(submission, key, {
+        status: 'submitted',
+        binding: 'unbound',
+        defaultApplied: current === undefined && def.default !== undefined,
+      });
+      continue;
+    }
+
+    const usable = nodes.filter((n) => n.relevant && !n.degraded);
+    if (usable.length === 0) {
+      const anyDegraded = nodes.some((n) => n.relevant && n.degraded);
+      defineOwn(submission, key, {
+        status: 'excluded',
+        binding: anyDegraded ? 'degraded' : 'irrelevant',
+        reason: anyDegraded ? 'degraded' : 'irrelevant',
+      });
+      continue;
+    }
+
+    if (usable.some((n) => n.visible)) {
+      if (current !== undefined) defineOwn(values, key, current);
+      defineOwn(submission, key, { status: 'submitted', binding: 'visible' });
+      continue;
+    }
+
+    const hiddenCategory: 'user' | 'presentation' = usable.some((n) => n.hiddenCategory === 'user')
+      ? 'user'
+      : 'presentation';
+    let policy = def.hiddenValuePolicy;
+    if (def.required && (policy === 'omit-when-hidden' || policy === 'preserve-skip-optional')) {
+      diagnostics.push(
+        createDiagnostic(
+          'HIDDEN_POLICY_CONFLICT',
+          'warning',
+          `$.state(${key})`,
+          `"${key}" is required, so "${policy}" cannot drop it while hidden; it is preserved and validated.`
+        )
+      );
+      policy = 'preserve-and-validate';
+    }
+
+    if (policy === 'omit-when-hidden') {
+      defineOwn(submission, key, { status: 'excluded', binding: 'hidden', hiddenCategory, reason: 'omitted', appliedPolicy: policy });
+      continue;
+    }
+
+    if (policy === 'use-default-when-hidden') {
+      if (def.default === undefined && !def.required) {
+        defineOwn(submission, key, { status: 'excluded', binding: 'hidden', hiddenCategory, reason: 'no-default', appliedPolicy: policy });
+        continue;
+      }
+      if (def.default !== undefined) defineOwn(values, key, def.default);
+      defineOwn(submission, key, {
+        status: 'submitted',
+        binding: 'hidden',
+        hiddenCategory,
+        defaultApplied: def.default !== undefined,
+        appliedPolicy: policy,
+      });
+      continue;
+    }
+
+    const value = current !== undefined ? current : def.default;
+    if (policy === 'preserve-skip-optional' && checkInputValue(def, value, key, { optionSources }).length > 0) {
+      diagnostics.push(
+        createDiagnostic(
+          'HIDDEN_VALUE_DROPPED',
+          'warning',
+          `$.state(${key})`,
+          `The hidden optional value of "${key}" is invalid and was not submitted.`
+        )
+      );
+      defineOwn(submission, key, { status: 'excluded', binding: 'hidden', hiddenCategory, reason: 'dropped-invalid', appliedPolicy: policy });
+      continue;
+    }
+    if (value !== undefined) defineOwn(values, key, value);
+    defineOwn(submission, key, {
+      status: 'submitted',
+      binding: 'hidden',
+      hiddenCategory,
+      defaultApplied: current === undefined && def.default !== undefined,
+      appliedPolicy: policy,
+    });
+  }
+
+  return { effectiveSubmissionState: values, submission };
 }

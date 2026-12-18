@@ -69,6 +69,9 @@ describe('AUD-VIS-03 a field made irrelevant by the selected model', () => {
     const tree = resolvePresentationTree({ ui, hostContext: standalone(), state: { model: 'model-b', referenceClip: 'stale.wav' } });
     expect(tree.activeScreen!.children[1].hiddenByReason).toBe('condition');
     // The same omit policy would also apply if a user had hidden the field: one policy per field, not per reason.
+    // UPDATED (Stage 2, ADR 0007): values are now handled per reason. This field is irrelevant
+    // (declared applicability), so it is excluded whatever its policy; a user-hidden field keeps
+    // its value. The assertions below still hold and are kept unchanged.
     expect(tree.effectiveSubmissionState).not.toHaveProperty('referenceClip');
   });
 });
@@ -86,13 +89,20 @@ describe('AUD-VIS-04 hidden optional values are not submitted unvalidated', () =
     expect(submittedInvalid && result.valid).toBe(false);
   });
 
-  it('characterization: use-default-when-hidden without a default submits an explicit undefined key', () => {
+  // SUPERSEDED (Stage 2, ADR 0007): this characterization recorded the defect that
+  // use-default-when-hidden without a default submitted an explicit `undefined` key.
+  // Original assertions:
+  //   expect(Object.prototype.hasOwnProperty.call(tree.effectiveSubmissionState, 'x')).toBe(true);
+  //   expect(tree.effectiveSubmissionState.x).toBeUndefined();
+  // Replacement expectation: an optional hidden key with no default is excluded from the
+  // submission (reason "no-default"); no explicit undefined key is sent.
+  it('use-default-when-hidden without a default excludes the key (superseded characterization)', () => {
     const ui = uiWith([
       { id: 'n.x', type: 'text-input', presentationLevel: 'advanced', field: { stateKey: 'x', hiddenValuePolicy: 'use-default-when-hidden' } },
     ], { defaults: { defaultScreenId: 's.main', presentationMode: 'basic' } });
     const tree = resolvePresentationTree({ ui, hostContext: standalone(), state: { x: 'draft' } });
-    expect(Object.prototype.hasOwnProperty.call(tree.effectiveSubmissionState, 'x')).toBe(true);
-    expect(tree.effectiveSubmissionState.x).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(tree.effectiveSubmissionState, 'x')).toBe(false);
+    expect(tree.submission.x).toMatchObject({ status: 'excluded', reason: 'no-default' });
   });
 });
 

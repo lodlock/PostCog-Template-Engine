@@ -20,8 +20,10 @@ import {
   CompatibilityReport,
   normalizeDocumentForCompatibility,
   normalizeUiForCompatibility,
+  PTE_DEGRADED_EXTENSION_KEY,
   PTE_UNSUPPORTED_COMPONENT_TYPE,
 } from './compatibility';
+import { buildEffectiveInputDefinitions, checkInputValue } from './inputs';
 import { capDiagnostics, createDiagnostic, hasErrors, PteDiagnostic } from './diagnostics';
 import { InputSafetyLimits, inspectUntrustedInput } from './safety';
 
@@ -215,6 +217,50 @@ function checkRequiredCapabilitiesOfDefinition(
   }
 }
 
+const FIELD_SEMANTIC_KEYS = [
+  'required',
+  'hiddenValuePolicy',
+  'min',
+  'max',
+  'step',
+  'minLength',
+  'maxLength',
+  'options',
+  'optionsSource',
+  'sensitive',
+] as const;
+
+function hasDegradedMarker(node: ComponentNodeSpec): boolean {
+  const ext = node.extensions as Record<string, unknown> | undefined;
+  return !!ext && Object.prototype.hasOwnProperty.call(ext, PTE_DEGRADED_EXTENSION_KEY);
+}
+
+function inspectInputDefinitions(ui: PostCogUiDefinition, diagnostics: PteDiagnostic[]): void {
+  for (const [key, def] of Object.entries(ui.inputs ?? {})) {
+    const path = `$.inputs.${key}`;
+    if (def.min !== undefined && def.max !== undefined && def.min > def.max) {
+      diagnostics.push(createDiagnostic('INVALID_INPUT_DEFINITION', 'error', path, `"${key}" has min greater than max.`));
+    }
+    if ((def.type === 'option' || def.type === 'option-list') && !def.options && !def.optionsSource) {
+      diagnostics.push(
+        createDiagnostic('INVALID_INPUT_DEFINITION', 'error', path, `"${key}" is an option input without options or optionsSource.`)
+      );
+    }
+    if (def.default !== undefined) {
+      const effective = buildEffectiveInputDefinitions({ ...ui, inputs: { [key]: def } }, new Map()).get(key);
+      // Runtime option sources are unknown at validation time; skip option checks for them.
+      if (effective && !effective.optionsSource) {
+        const problems = checkInputValue({ ...effective, required: false }, def.default, key);
+        if (problems.length > 0) {
+          diagnostics.push(
+            createDiagnostic('INVALID_INPUT_DEFINITION', 'error', `${path}.default`, `The default of "${key}" does not satisfy its definition.`)
+          );
+        }
+      }
+    }
+  }
+}
+
 function inspectUiSemantics(
   ui: PostCogUiDefinition,
   maxComponents: number,
@@ -222,6 +268,7 @@ function inspectUiSemantics(
   options?: ValidateUiOptions
 ): void {
   const tabItemRefs: Array<{ screenId: string; path: string; id: string }> = [];
+  inspectInputDefinitions(ui, diagnostics);
   const seenIds = new Set<string>();
   const screenIds = new Set<string>();
   let totalComponents = 0;
@@ -274,6 +321,30 @@ function inspectUiSemantics(
     registerId(node.id, `${path}.id`);
 
     validateCustomProps(node, path, options, diagnostics);
+    if (node.type.startsWith('pte:') && !hasDegradedMarker(node)) {
+      diagnostics.push(
+        createDiagnostic(
+          'INVALID_COMPONENT_TYPE',
+          'error',
+          `${path}.type`,
+          `The "pte:" namespace is reserved for the engine and cannot be authored ("${node.type}").`
+        )
+      );
+    }
+    const boundKey = node.field?.stateKey;
+    if (boundKey && ui.inputs && Object.prototype.hasOwnProperty.call(ui.inputs, boundKey)) {
+      const ignored = FIELD_SEMANTIC_KEYS.filter((k) => node.field && (node.field as unknown as Record<string, unknown>)[k] !== undefined);
+      if (ignored.length > 0) {
+        diagnostics.push(
+          createDiagnostic(
+            'INPUT_FIELD_CONSTRAINT_IGNORED',
+            'warning',
+            `${path}.field`,
+            `"${boundKey}" is declared in "inputs", which is authoritative; field ${ignored.join(', ')} on this node are ignored.`
+          )
+        );
+      }
+    }
     for (const [idx, item] of (node.props?.tabItems ?? []).entries()) {
       tabItemRefs.push({ screenId: item.screenId, path: `${path}.props.tabItems[${idx}].screenId`, id: item.id });
     }
