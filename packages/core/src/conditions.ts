@@ -1,4 +1,5 @@
 import { CapabilityGrant, JsonPrimitive, VisibilityConditionSpec } from '@postcog/schemas';
+import { getOwn } from './safe-lookup';
 
 export type AppStateMap = Record<string, JsonPrimitive | JsonPrimitive[] | undefined>;
 
@@ -16,13 +17,13 @@ export function evaluateCondition(
 
   switch (condition.kind) {
     case 'equals':
-      return state[condition.stateKey] === condition.value;
+      return getOwn(state, condition.stateKey) === condition.value;
 
     case 'notEquals':
-      return state[condition.stateKey] !== condition.value;
+      return getOwn(state, condition.stateKey) !== condition.value;
 
     case 'in': {
-      const val = state[condition.stateKey];
+      const val = getOwn(state, condition.stateKey);
       if (Array.isArray(val) || val === undefined) {
         return false;
       }
@@ -30,17 +31,17 @@ export function evaluateCondition(
     }
 
     case 'truthy': {
-      const val = state[condition.stateKey];
+      const val = getOwn(state, condition.stateKey);
       return Boolean(val) && (!Array.isArray(val) || val.length > 0);
     }
 
     case 'falsy': {
-      const val = state[condition.stateKey];
+      const val = getOwn(state, condition.stateKey);
       return !val || (Array.isArray(val) && val.length === 0);
     }
 
     case 'capability': {
-      const grant = capabilities[condition.capability];
+      const grant = getOwn(capabilities, condition.capability);
       if (!grant || !grant.supported) {
         return false;
       }

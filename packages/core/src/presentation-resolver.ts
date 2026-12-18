@@ -13,6 +13,7 @@ import {
 } from '@postcog/schemas';
 import { AppStateMap, evaluateCondition } from './conditions';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
+import { getOwn, hasOwn } from './safe-lookup';
 
 export interface ResolvedNode {
   spec: ComponentNodeSpec;
@@ -109,7 +110,7 @@ interface MergedUserUiPrefs {
   shownSet: Set<string>;
   collapsedSet: Set<string>;
   expandedSet: Set<string>;
-  sectionOrder: Record<string, string[]>;
+  sectionOrder: Map<string, string[]>;
 }
 
 function mergeUserUiPreferences(
@@ -122,7 +123,7 @@ function mergeUserUiPreferences(
   const shownSet = new Set<string>();
   const collapsedSet = new Set<string>();
   const expandedSet = new Set<string>();
-  const sectionOrder: Record<string, string[]> = {};
+  const sectionOrder = new Map<string, string[]>();
 
   if (!userCustomization) {
     return { hiddenSet, shownSet, collapsedSet, expandedSet, sectionOrder };
@@ -142,10 +143,10 @@ function mergeUserUiPreferences(
 
   const scopes = [
     userCustomization.global,
-    ui.appId ? userCustomization.applications?.[ui.appId] : undefined,
-    ui.moduleId ? userCustomization.modules?.[ui.moduleId] : undefined,
-    userCustomization.applications?.[ui.id],
-    userCustomization.modules?.[ui.id],
+    ui.appId ? getOwn(userCustomization.applications, ui.appId) : undefined,
+    ui.moduleId ? getOwn(userCustomization.modules, ui.moduleId) : undefined,
+    getOwn(userCustomization.applications, ui.id),
+    getOwn(userCustomization.modules, ui.id),
   ];
 
   let presentationMode: PresentationMode | undefined;
@@ -177,7 +178,9 @@ function mergeUserUiPreferences(
     }
     if (scope.sectionOrder) {
       for (const [containerId, order] of Object.entries(scope.sectionOrder)) {
-        sectionOrder[containerId] = [...order];
+        if (Array.isArray(order)) {
+          sectionOrder.set(containerId, [...order]);
+        }
       }
     }
   }
@@ -291,7 +294,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     const unauthorizedCapabilities: string[] = [];
 
     for (const cap of node.requiredCapabilities ?? []) {
-      const grant = hostContext.capabilities[cap];
+      const grant = getOwn(hostContext.capabilities, cap);
       if (!grant || !grant.supported) {
         missingCapabilities.push(cap);
       } else if (!grant.authorized) {
@@ -354,7 +357,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
 
     const actionCaps = node.action?.requiredCapabilities ?? [];
     for (const cap of actionCaps) {
-      const grant = hostContext.capabilities[cap];
+      const grant = getOwn(hostContext.capabilities, cap);
       if (!grant || !grant.supported) {
         enabled = false;
         disabledByReason = 'capability-unsupported';
@@ -375,30 +378,30 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     let collapsed = node.customization?.defaultCollapsed ?? false;
     if (userPrefs.collapsedSet.has(node.id)) collapsed = true;
     if (userPrefs.expandedSet.has(node.id)) collapsed = false;
-    if (sessionCollapsedState && node.id in sessionCollapsedState) {
-      collapsed = sessionCollapsedState[node.id];
+    if (sessionCollapsedState && hasOwn(sessionCollapsedState, node.id)) {
+      collapsed = sessionCollapsedState[node.id] === true;
     }
 
     // Bound field value and hidden-value policy
     let boundValue: JsonPrimitive | JsonPrimitive[] | undefined;
     if (node.field?.stateKey) {
-      boundValue = state[node.field.stateKey];
+      boundValue = getOwn(state, node.field.stateKey);
       if (!visible) {
         const policy: HiddenValuePolicy = node.field.hiddenValuePolicy ?? 'preserve-and-validate';
         if (policy === 'omit-when-hidden') {
           delete effectiveSubmissionState[node.field.stateKey];
         } else if (policy === 'use-default-when-hidden') {
-          effectiveSubmissionState[node.field.stateKey] = stateDefaults[node.field.stateKey];
+          effectiveSubmissionState[node.field.stateKey] = getOwn(stateDefaults, node.field.stateKey);
         } else {
           // preserve-and-validate / preserve-skip-optional keep existing state value
-          effectiveSubmissionState[node.field.stateKey] = state[node.field.stateKey];
+          effectiveSubmissionState[node.field.stateKey] = getOwn(state, node.field.stateKey);
         }
       }
     }
 
     let resolvedText = node.props?.text;
     if (node.props?.textBinding) {
-      const bound = state[node.props.textBinding];
+      const bound = getOwn(state, node.props.textBinding);
       if (bound !== undefined && bound !== null) {
         resolvedText = Array.isArray(bound) ? bound.join(', ') : String(bound);
       }
@@ -406,7 +409,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
 
     let resolvedStatusTone = node.props?.statusTone;
     if (node.props?.statusToneBinding) {
-      const toneVal = state[node.props.statusToneBinding];
+      const toneVal = getOwn(state, node.props.statusToneBinding);
       if (
         toneVal === 'idle' ||
         toneVal === 'running' ||
@@ -421,7 +424,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     const orderedChildren = reorderChildrenIfPermitted(
       node.id,
       node.children ?? [],
-      userPrefs.sectionOrder[node.id],
+      userPrefs.sectionOrder.get(node.id),
       allowReordering
     );
 
@@ -450,7 +453,7 @@ export function resolvePresentationTree(options: ResolvePresentationOptions): Re
     const orderedScreenChildren = reorderChildrenIfPermitted(
       screen.id,
       screen.children,
-      userPrefs.sectionOrder[screen.id],
+      userPrefs.sectionOrder.get(screen.id),
       allowReordering
     );
     return {

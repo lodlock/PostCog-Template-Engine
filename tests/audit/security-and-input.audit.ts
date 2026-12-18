@@ -85,13 +85,22 @@ describe('AUD-SEC-03 characterization: executable and URI policy precision', () 
     }
   });
 
-  it('characterization: size limit applies only to string input, not to programmatic objects', () => {
+  // SUPERSEDED (Stage 2, PTE-AUD-026). Original audit characterization, kept for history:
+  //   "size limit applies only to string input, not to programmatic objects"
+  //   expect(inspectUntrustedInput({ big }).ok).toBe(true);
+  // Replacement expectation: programmatic objects share the same string-content budget.
+  it('superseded characterization: size limit applies to string input and to programmatic objects', () => {
     const big = 'x'.repeat(600 * 1024);
     expect(inspectUntrustedInput(JSON.stringify({ big })).ok).toBe(false);
-    expect(inspectUntrustedInput({ big }).ok).toBe(true);
+    const programmatic = inspectUntrustedInput({ big });
+    expect(programmatic.ok).toBe(false);
+    expect(programmatic.diagnostics.map((d) => d.code)).toContain('INPUT_TOO_LARGE');
   });
 
-  it('characterization: no explicit array-length cap; component limit is applied only after full schema validation', () => {
+  // UPDATED TITLE (Stage 2, PTE-AUD-026). Original: "no explicit array-length cap; component limit is
+  // applied only after full schema validation". The assertion below is unchanged and still holds; the
+  // limit is now applied before schema validation and arrays are capped (see tests/stage2).
+  it('characterization: an oversized component tree is rejected with MAX_COMPONENTS_EXCEEDED', () => {
     const many = Array.from({ length: 600 }, (_, i) => ({ id: `n.${i}`, type: 'text', props: { text: 'x' } }));
     const res = validateUiDefinition(uiWith(many));
     expect(res.valid).toBe(false);

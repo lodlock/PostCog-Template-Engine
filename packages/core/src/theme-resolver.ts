@@ -13,6 +13,7 @@ import {
 } from '@postcog/schemas';
 import { createBuiltinResolvedTheme } from './builtin-themes';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
+import { createNullRecord, getOwn, hasOwn } from './safe-lookup';
 import { isValidColorTokenOrAlias, isValidConcreteColor } from './validator';
 
 export interface ResolveThemeOptions {
@@ -344,7 +345,7 @@ function collectInheritanceChain(
     if (!current.extends) {
       break;
     }
-    const parent: PostCogThemeDefinition | undefined = catalog[current.extends];
+    const parent: PostCogThemeDefinition | undefined = getOwn(catalog, current.extends);
     if (!parent) {
       if (current.extends !== 'postcog.default') {
         diagnostics.push(
@@ -504,7 +505,7 @@ function resolveColorAliases(
         return current;
       }
       const targetKey = match[1] as keyof ThemeColorTokens;
-      if (!(targetKey in resolved.colors)) {
+      if (!hasOwn(resolved.colors, targetKey)) {
         diagnostics.push(
           createDiagnostic(
             'INVALID_TOKEN_REFERENCE',
@@ -571,13 +572,16 @@ function applyUserScopePreferences(
           'User theme selection blocked by host or UI policy.'
         )
       );
-    } else if (catalog[scope.activeThemeId]) {
-      const chain = collectInheritanceChain(catalog[scope.activeThemeId], catalog, diagnostics);
-      for (const item of chain) {
-        applyPartialAppearance(target, item.appearances[appearance], `${scopePath}.activeThemeId(${item.id})`, diagnostics);
+    } else {
+      const selected = getOwn(catalog, scope.activeThemeId);
+      if (selected) {
+        const chain = collectInheritanceChain(selected, catalog, diagnostics);
+        for (const item of chain) {
+          applyPartialAppearance(target, item.appearances[appearance], `${scopePath}.activeThemeId(${item.id})`, diagnostics);
+        }
+        target.themeId = selected.id;
+        target.themeName = selected.name;
       }
-      target.themeId = catalog[scope.activeThemeId].id;
-      target.themeName = catalog[scope.activeThemeId].name;
     }
   }
 
@@ -656,9 +660,10 @@ function applyUserScopePreferences(
  */
 export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
   const diagnostics: PteDiagnostic[] = [];
-  const catalog: Record<string, PostCogThemeDefinition> = {
-    ...(options.themeCatalog ?? {}),
-  };
+  const catalog = createNullRecord<PostCogThemeDefinition>();
+  for (const [id, theme] of Object.entries(options.themeCatalog ?? {})) {
+    catalog[id] = theme;
+  }
   if (options.applicationTheme) catalog[options.applicationTheme.id] = options.applicationTheme;
   if (options.hostTheme) catalog[options.hostTheme.id] = options.hostTheme;
 
@@ -688,8 +693,8 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
     (options.uiCustomizationPolicy?.allowDensityOverride ?? true);
 
   if (userMatchesProfile && options.userCustomization && allowUserTheme) {
-    const moduleScope = options.moduleId ? options.userCustomization.modules?.[options.moduleId] : undefined;
-    const appScope = options.appId ? options.userCustomization.applications?.[options.appId] : undefined;
+    const moduleScope = options.moduleId ? getOwn(options.userCustomization.modules, options.moduleId) : undefined;
+    const appScope = options.appId ? getOwn(options.userCustomization.applications, options.appId) : undefined;
     const userAppearance =
       moduleScope?.appearance ?? appScope?.appearance ?? options.userCustomization.global?.appearance;
     if (userAppearance === 'light' || userAppearance === 'dark') {
@@ -749,10 +754,11 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
       diagnostics
     );
 
-    if (options.appId && options.userCustomization.applications?.[options.appId]) {
+    const appScopePrefs = options.appId ? getOwn(options.userCustomization.applications, options.appId) : undefined;
+    if (appScopePrefs) {
       applyUserScopePreferences(
         resolved,
-        options.userCustomization.applications[options.appId],
+        appScopePrefs,
         `$.userCustomization.applications.${options.appId}`,
         allowUserTheme,
         allowUserColors,
@@ -763,10 +769,11 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
       );
     }
 
-    if (options.moduleId && options.userCustomization.modules?.[options.moduleId]) {
+    const moduleScopePrefs = options.moduleId ? getOwn(options.userCustomization.modules, options.moduleId) : undefined;
+    if (moduleScopePrefs) {
       applyUserScopePreferences(
         resolved,
-        options.userCustomization.modules[options.moduleId],
+        moduleScopePrefs,
         `$.userCustomization.modules.${options.moduleId}`,
         allowUserTheme,
         allowUserColors,

@@ -1,13 +1,24 @@
-import { createDiagnostic, PteDiagnostic } from './diagnostics';
+import { capDiagnostics, createDiagnostic, PteDiagnostic } from './diagnostics';
 
 export interface InputSafetyLimits {
+  /** Maximum UTF-8 size of a string payload, and of all string content in a programmatic object. */
   maxBytes?: number;
+  /** Maximum nesting depth. */
   maxDepth?: number;
+  /** Maximum number of values visited (objects, arrays and primitives). Bounds shared-reference fan-out. */
+  maxNodes?: number;
+  /** Maximum length of any single array. */
+  maxArrayLength?: number;
+  /** Maximum number of diagnostics returned. */
+  maxDiagnostics?: number;
 }
 
 export const DEFAULT_INPUT_SAFETY_LIMITS: Required<InputSafetyLimits> = {
   maxBytes: 524288, // 512 KiB
   maxDepth: 24,
+  maxNodes: 100000,
+  maxArrayLength: 5000,
+  maxDiagnostics: 100,
 };
 
 const FORBIDDEN_PROPERTY_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -31,11 +42,32 @@ const PATH_TRAVERSAL_PATTERNS = [
   /^\/(etc|var|usr|bin|proc|sys|root)\b/i,
 ];
 
-function measureUtf8Bytes(input: string): number {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(input).byteLength;
+/**
+ * Exact UTF-8 byte length without platform APIs (no TextEncoder, no Buffer), so the core
+ * runs unchanged on Node, Hermes and browsers (PTE-AUD-024). Lone surrogates count as the
+ * three-byte replacement character, matching TextEncoder.
+ */
+export function measureUtf8Bytes(input: string): number {
+  let bytes = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < input.length) {
+      const next = input.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
   }
-  return input.length * 2;
+  return bytes;
 }
 
 function checkStringSafety(
@@ -112,76 +144,144 @@ const IDENTIFIER_OR_REF_KEYS = new Set([
   'actionId',
 ]);
 
+interface WalkContext {
+  readonly maxDepth: number;
+  readonly maxNodes: number;
+  readonly maxArrayLength: number;
+  readonly maxStringBytes: number | undefined;
+  readonly diagnostics: PteDiagnostic[];
+  /** Objects on the current path: a repeat is a cycle. */
+  readonly ancestors: Set<object>;
+  visited: number;
+  stringBytes: number;
+  /** Set after a fatal structural error; traversal stops so work stays bounded. */
+  aborted: boolean;
+}
+
+function abortWith(ctx: WalkContext, code: PteDiagnostic['code'], path: string, message: string): undefined {
+  ctx.diagnostics.push(createDiagnostic(code, 'error', path, message));
+  ctx.aborted = true;
+  return undefined;
+}
+
+/**
+ * Clones untrusted input into plain data while enforcing the safety policy.
+ *
+ * Work is bounded (PTE-AUD-013): a cycle is detected through the ancestor set, every
+ * visited value counts against maxNodes (so a shared-reference DAG cannot fan out
+ * exponentially), and the first depth, budget or cycle violation aborts the walk instead
+ * of producing one diagnostic per path.
+ */
 function sanitizeCloneRecursive(
   value: unknown,
   path: string,
   depth: number,
-  maxDepth: number,
-  diagnostics: PteDiagnostic[],
+  ctx: WalkContext,
   isRefContext: boolean
 ): unknown {
-  if (depth > maxDepth) {
-    diagnostics.push(
-      createDiagnostic(
-        'MAX_DEPTH_EXCEEDED',
-        'error',
-        path,
-        `Configuration nesting depth exceeds maximum allowed (${maxDepth}).`
-      )
-    );
+  if (ctx.aborted) {
     return undefined;
   }
+  ctx.visited += 1;
+  if (ctx.visited > ctx.maxNodes) {
+    return abortWith(
+      ctx,
+      'NODE_BUDGET_EXCEEDED',
+      path,
+      `Configuration contains more than ${ctx.maxNodes} values.`
+    );
+  }
+  if (depth > ctx.maxDepth) {
+    return abortWith(
+      ctx,
+      'MAX_DEPTH_EXCEEDED',
+      path,
+      `Configuration nesting depth exceeds maximum allowed (${ctx.maxDepth}).`
+    );
+  }
 
-  if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+  if (value === null || typeof value === 'boolean') {
+    return value;
+  }
+
+  if (typeof value === 'number') {
     return value;
   }
 
   if (typeof value === 'string') {
-    checkStringSafety(value, path, isRefContext, diagnostics);
+    if (ctx.maxStringBytes !== undefined) {
+      ctx.stringBytes += measureUtf8Bytes(value);
+      if (ctx.stringBytes > ctx.maxStringBytes) {
+        return abortWith(
+          ctx,
+          'INPUT_TOO_LARGE',
+          path,
+          `String content exceeds maximum allowed (${ctx.maxStringBytes} bytes).`
+        );
+      }
+    }
+    checkStringSafety(value, path, isRefContext, ctx.diagnostics);
     return value;
   }
 
-  if (Array.isArray(value)) {
-    return value.map((item, idx) =>
-      sanitizeCloneRecursive(item, `${path}[${idx}]`, depth + 1, maxDepth, diagnostics, isRefContext)
-    );
+  if (typeof value !== 'object') {
+    // functions, symbols, bigints and undefined are not JSON data
+    return undefined;
   }
 
-  if (typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    const clean: Record<string, unknown> = {};
-    for (const key of Object.getOwnPropertyNames(record)) {
-      if (FORBIDDEN_PROPERTY_NAMES.has(key)) {
-        diagnostics.push(
-          createDiagnostic(
-            'UNSAFE_PROPERTY_NAME',
-            'error',
-            `${path}.${key}`,
-            `Forbidden unsafe object property "${key}".`
-          )
-        );
-        continue;
-      }
-      const nextRefContext =
-        IDENTIFIER_OR_REF_KEYS.has(key) ||
-        path.endsWith('.hiddenNodeIds') ||
-        path.endsWith('.shownNodeIds') ||
-        path.endsWith('.collapsedPanelIds') ||
-        path.endsWith('.expandedPanelIds') ||
-        path.endsWith('.sectionOrder');
-      clean[key] = sanitizeCloneRecursive(
-        record[key],
-        `${path}.${key}`,
-        depth + 1,
-        maxDepth,
-        diagnostics,
-        nextRefContext
+  if (ctx.ancestors.has(value)) {
+    return abortWith(ctx, 'CYCLIC_REFERENCE', path, 'Configuration contains a cyclic reference.');
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length > ctx.maxArrayLength) {
+      return abortWith(
+        ctx,
+        'ARRAY_TOO_LONG',
+        path,
+        `Array length ${value.length} exceeds maximum allowed (${ctx.maxArrayLength}).`
       );
     }
-    return clean;
+    ctx.ancestors.add(value);
+    const out: unknown[] = [];
+    for (let idx = 0; idx < value.length; idx += 1) {
+      out.push(sanitizeCloneRecursive(value[idx], `${path}[${idx}]`, depth + 1, ctx, isRefContext));
+      if (ctx.aborted) break;
+    }
+    ctx.ancestors.delete(value);
+    return out;
   }
 
-  return undefined;
+  const record = value as Record<string, unknown>;
+  const clean: Record<string, unknown> = {};
+  ctx.ancestors.add(value);
+  for (const key of Object.getOwnPropertyNames(record)) {
+    if (FORBIDDEN_PROPERTY_NAMES.has(key)) {
+      ctx.diagnostics.push(
+        createDiagnostic(
+          'UNSAFE_PROPERTY_NAME',
+          'error',
+          `${path}.${key}`,
+          `Forbidden unsafe object property "${key}".`
+        )
+      );
+      continue;
+    }
+    const nextRefContext =
+      IDENTIFIER_OR_REF_KEYS.has(key) ||
+      path.endsWith('.hiddenNodeIds') ||
+      path.endsWith('.shownNodeIds') ||
+      path.endsWith('.collapsedPanelIds') ||
+      path.endsWith('.expandedPanelIds') ||
+      path.endsWith('.sectionOrder');
+    const cleaned = sanitizeCloneRecursive(record[key], `${path}.${key}`, depth + 1, ctx, nextRefContext);
+    if (ctx.aborted) break;
+    if (cleaned !== undefined) {
+      clean[key] = cleaned;
+    }
+  }
+  ctx.ancestors.delete(value);
+  return clean;
 }
 
 export interface InspectInputResult<T = unknown> {
@@ -200,6 +300,7 @@ export function inspectUntrustedInput<T = unknown>(
 ): InspectInputResult<T> {
   const maxBytes = limits?.maxBytes ?? DEFAULT_INPUT_SAFETY_LIMITS.maxBytes;
   const maxDepth = limits?.maxDepth ?? DEFAULT_INPUT_SAFETY_LIMITS.maxDepth;
+  const maxDiagnostics = limits?.maxDiagnostics ?? DEFAULT_INPUT_SAFETY_LIMITS.maxDiagnostics;
   const diagnostics: PteDiagnostic[] = [];
 
   let parsed: unknown = rawOrObject;
@@ -232,11 +333,24 @@ export function inspectUntrustedInput<T = unknown>(
     return { ok: false, diagnostics };
   }
 
-  const sanitized = sanitizeCloneRecursive(parsed, '$', 0, maxDepth, diagnostics, false);
+  const ctx: WalkContext = {
+    maxDepth,
+    maxNodes: limits?.maxNodes ?? DEFAULT_INPUT_SAFETY_LIMITS.maxNodes,
+    maxArrayLength: limits?.maxArrayLength ?? DEFAULT_INPUT_SAFETY_LIMITS.maxArrayLength,
+    // A string payload was already measured as a whole; programmatic objects are measured
+    // by their string content so both entry points share one size budget (PTE-AUD-026).
+    maxStringBytes: typeof rawOrObject === 'string' ? undefined : maxBytes,
+    diagnostics,
+    ancestors: new Set<object>(),
+    visited: 0,
+    stringBytes: 0,
+    aborted: false,
+  };
+  const sanitized = sanitizeCloneRecursive(parsed, '$', 0, ctx, false);
   const ok = !diagnostics.some((d) => d.severity === 'error');
   return {
     ok,
     sanitized: ok ? (sanitized as T) : undefined,
-    diagnostics,
+    diagnostics: capDiagnostics(diagnostics, maxDiagnostics),
   };
 }

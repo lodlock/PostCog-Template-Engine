@@ -8,6 +8,7 @@ import {
 } from '@postcog/schemas';
 import { AppStateMap } from './conditions';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
+import { getOwn } from './safe-lookup';
 import { FieldValidationError, validateScreenFields } from './form-validator';
 import { ResolvedPresentationTree } from './presentation-resolver';
 
@@ -157,7 +158,7 @@ export async function dispatchDeclarativeAction(
   }
 
   for (const cap of binding.requiredCapabilities ?? []) {
-    const grant = hostContext.capabilities[cap];
+    const grant = getOwn(hostContext.capabilities, cap);
     if (!grant || !grant.supported) {
       diagnostics.push(
         createDiagnostic(

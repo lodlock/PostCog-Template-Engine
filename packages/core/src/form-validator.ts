@@ -1,5 +1,6 @@
 import { FieldBindingSpec, HiddenValuePolicy, PostCogUiDefinition } from '@postcog/schemas';
 import { AppStateMap } from './conditions';
+import { getOwn } from './safe-lookup';
 import { ResolvedNode, ResolvedPresentationTree } from './presentation-resolver';
 
 export interface FieldValidationError {
@@ -31,7 +32,7 @@ function validateSingleField(
     }
   }
 
-  const rawValue = state[field.stateKey];
+  const rawValue = getOwn(state, field.stateKey);
   const isEmpty =
     rawValue === undefined ||
     rawValue === null ||

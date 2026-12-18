@@ -5,6 +5,10 @@ export type DiagnosticCode =
   | 'INPUT_TOO_LARGE'
   | 'MAX_DEPTH_EXCEEDED'
   | 'MAX_COMPONENTS_EXCEEDED'
+  | 'CYCLIC_REFERENCE'
+  | 'NODE_BUDGET_EXCEEDED'
+  | 'ARRAY_TOO_LONG'
+  | 'DIAGNOSTICS_TRUNCATED'
   | 'UNSAFE_PROPERTY_NAME'
   | 'EXECUTABLE_CONTENT_FORBIDDEN'
   | 'REMOTE_RESOURCE_FORBIDDEN'
@@ -46,6 +50,35 @@ export function createDiagnostic(
   message: string
 ): PteDiagnostic {
   return { code, severity, path, message };
+}
+
+export const DEFAULT_MAX_DIAGNOSTICS = 100;
+
+/**
+ * Bounds a diagnostic list (PTE-AUD-026). Errors are kept before warnings so a truncated
+ * list never hides the reason a definition was rejected. A single DIAGNOSTICS_TRUNCATED
+ * entry records how many were dropped.
+ */
+export function capDiagnostics(
+  diagnostics: PteDiagnostic[],
+  max: number = DEFAULT_MAX_DIAGNOSTICS
+): PteDiagnostic[] {
+  if (diagnostics.length <= max) {
+    return diagnostics;
+  }
+  const errors = diagnostics.filter((d) => d.severity === 'error');
+  const warnings = diagnostics.filter((d) => d.severity !== 'error');
+  const kept = [...errors, ...warnings].slice(0, Math.max(1, max - 1));
+  const dropped = diagnostics.length - kept.length;
+  kept.push(
+    createDiagnostic(
+      'DIAGNOSTICS_TRUNCATED',
+      errors.length > 0 ? 'error' : 'warning',
+      '$',
+      `${dropped} further diagnostic(s) were omitted.`
+    )
+  );
+  return kept;
 }
 
 export function hasErrors(diagnostics: readonly PteDiagnostic[]): boolean {

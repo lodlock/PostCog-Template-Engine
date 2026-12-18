@@ -13,7 +13,7 @@ import {
   PostCogUserCustomization,
   checkSchemaVersionCompatibility,
 } from '@postcog/schemas';
-import { createDiagnostic, hasErrors, PteDiagnostic } from './diagnostics';
+import { capDiagnostics, createDiagnostic, hasErrors, PteDiagnostic } from './diagnostics';
 import { InputSafetyLimits, inspectUntrustedInput } from './safety';
 
 const uiSchemaValidator = new Validator(POSTCOG_UI_JSON_SCHEMA as unknown as Schema, '2020-12', false);
@@ -281,6 +281,32 @@ export interface ValidateUiOptions extends InputSafetyLimits {
   maxComponents?: number;
 }
 
+/**
+ * Counts component nodes on the raw (sanitized, not yet schema-checked) structure, so an
+ * oversized definition is rejected before the comparatively expensive schema pass
+ * (PTE-AUD-026). Tolerates malformed shapes; the schema pass reports those.
+ */
+function countComponentsPrecheck(data: Record<string, unknown>, limit: number): number {
+  let count = 0;
+  const stack: unknown[] = [];
+  const screens = Array.isArray(data.screens) ? data.screens : [];
+  for (const screen of screens) {
+    if (screen && typeof screen === 'object' && Array.isArray((screen as Record<string, unknown>).children)) {
+      stack.push(...((screen as Record<string, unknown>).children as unknown[]));
+    }
+  }
+  while (stack.length > 0 && count <= limit) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+    count += 1;
+    const children = (node as Record<string, unknown>).children;
+    if (Array.isArray(children)) {
+      stack.push(...children);
+    }
+  }
+  return count;
+}
+
 export function validateUiDefinition(
   rawOrObject: unknown,
   options?: ValidateUiOptions
@@ -296,20 +322,29 @@ export function validateUiDefinition(
     return { valid: false, diagnostics };
   }
 
+  const maxComponents = options?.maxComponents ?? DEFAULT_MAX_COMPONENTS;
+  if (countComponentsPrecheck(safety.sanitized, maxComponents) > maxComponents) {
+    diagnostics.push(
+      createDiagnostic(
+        'MAX_COMPONENTS_EXCEEDED',
+        'error',
+        '$.screens',
+        `Component node count exceeds maximum allowed (${maxComponents}).`
+      )
+    );
+    return { valid: false, diagnostics };
+  }
+
   runSchemaValidator(uiSchemaValidator, safety.sanitized, diagnostics);
   if (!hasErrors(diagnostics)) {
-    inspectUiSemantics(
-      safety.sanitized as unknown as PostCogUiDefinition,
-      options?.maxComponents ?? DEFAULT_MAX_COMPONENTS,
-      diagnostics
-    );
+    inspectUiSemantics(safety.sanitized as unknown as PostCogUiDefinition, maxComponents, diagnostics);
   }
 
   const valid = !hasErrors(diagnostics);
   return {
     valid,
     value: valid ? (safety.sanitized as unknown as PostCogUiDefinition) : undefined,
-    diagnostics,
+    diagnostics: capDiagnostics(diagnostics, options?.maxDiagnostics),
   };
 }
 
@@ -337,7 +372,7 @@ export function validateThemeDefinition(
   return {
     valid,
     value: valid ? (safety.sanitized as unknown as PostCogThemeDefinition) : undefined,
-    diagnostics,
+    diagnostics: capDiagnostics(diagnostics, limits?.maxDiagnostics),
   };
 }
 
@@ -365,7 +400,7 @@ export function validateUserCustomization(
   return {
     valid,
     value: valid ? (safety.sanitized as unknown as PostCogUserCustomization) : undefined,
-    diagnostics,
+    diagnostics: capDiagnostics(diagnostics, limits?.maxDiagnostics),
   };
 }
 
@@ -389,6 +424,6 @@ export function validateHostContext(
   return {
     valid,
     value: valid ? (safety.sanitized as unknown as PostCogHostContextData) : undefined,
-    diagnostics,
+    diagnostics: capDiagnostics(diagnostics, limits?.maxDiagnostics),
   };
 }
