@@ -1,0 +1,41 @@
+{
+  "name": "pte-android-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stage 3 native validation harness for the PostCog Template Engine. Consumes the five packed PTE packages; not a workspace member.",
+  "main": "index.ts",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "pack-pte": "node scripts/pack-pte.cjs",
+    "copy-fixtures": "node scripts/copy-fixtures.cjs",
+    "verify:metro-config": "node scripts/verify-metro-config.cjs",
+    "verify:packed": "node scripts/verify-packed-install.cjs",
+    "verify:bundle": "node scripts/verify-bundle.cjs"
+  },
+  "dependencies": {
+    "@postcog/components-react-native": "file:vendor/pte/postcog-components-react-native-0.1.0-07e13b84a765.tgz",
+    "@postcog/core": "file:vendor/pte/postcog-core-0.1.0-732bb1057771.tgz",
+    "@postcog/persistence": "file:vendor/pte/postcog-persistence-0.1.0-93f358059d68.tgz",
+    "@postcog/renderer-react-native": "file:vendor/pte/postcog-renderer-react-native-0.1.0-3e2042217c44.tgz",
+    "@postcog/schemas": "file:vendor/pte/postcog-schemas-0.1.0-259707ef06da.tgz",
+    "expo": "58.1.0",
+    "expo-build-properties": "58.0.12",
+    "expo-dev-client": "58.0.22",
+    "expo-sqlite": "58.0.18",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "typescript": "6.0.3"
+  },
+  "expo": {
+    "autolinking": {
+      "searchPaths": [
+        "./node_modules"
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "postcog.default.dark",
+  "name": "PostCog Default Dark",
+  "version": "1.0.0",
+  "defaultAppearance": "dark",
+  "appearances": {
+    "dark": {
+      "density": "comfortable",
+      "colors": {
+        "canvas": "#0B1020",
+        "surface": "#141B2D",
+        "surfaceElevated": "#1C253D",
+        "surfaceMuted": "#192238",
+        "textPrimary": "#F3F4F6",
+        "textSecondary": "#D1D5DB",
+        "textMuted": "#9CA3AF",
+        "textOnAccent": "#FFFFFF",
+        "accent": "#6366F1",
+        "accentMuted": "#1E1B4B",
+        "accentPressed": "#4F46E5",
+        "border": "#2D3748",
+        "borderStrong": "#4A5568",
+        "divider": "#252F42",
+        "focus": "#60A5FA",
+        "success": "#34D399",
+        "successSurface": "#064E3B",
+        "warning": "#FBBF24",
+        "warningSurface": "#451A03",
+        "danger": "#F87171",
+        "dangerSurface": "#450A0A"
+      }
+    }
+  }
+}

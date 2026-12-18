@@ -1,0 +1,66 @@
+{
+  "format": "pte.harness-vendor",
+  "formatVersion": 1,
+  "sourceCommit": "ca8b77ce6ab2171e60d5a1d1bcedc9f5ff09eeb4faee67f629e647e944fd6869",
+  "sourceTreeClean": true,
+  "builtBeforePacking": true,
+  "node": "v22.16.0",
+  "npm": "11.11.0",
+  "packages": [
+    {
+      "name": "@postcog/schemas",
+      "version": "0.1.0",
+      "sourceDir": "packages/schemas",
+      "file": "postcog-schemas-0.1.0-259707ef06da.tgz",
+      "sha256": "259707ef06da58eb12f02a293b5f9f28cab0f733c7386d07e0c1cf2d9ce4a180",
+      "integrity": "sha512-4dB1bpW1JhgGNslqFP/NEVXWzaRGIkQOQOTQjFA8qId5R0bSthcEbJU/8Wx98Kc3UDjPzc9bRpvapKnpHQoE4g==",
+      "size": 36687,
+      "unpackedSize": 380332,
+      "entryCount": 33
+    },
+    {
+      "name": "@postcog/core",
+      "version": "0.1.0",
+      "sourceDir": "packages/core",
+      "file": "postcog-core-0.1.0-732bb1057771.tgz",
+      "sha256": "732bb1057771ce62bbab04027372a958c5a0f900331f47b489090ee4cc6e4b6c",
+      "integrity": "sha512-3P6va7NWgFspn+PwnL++MtvNTiVqrlld6d1iCdpiL+HBZ/Dy0QBUd2206rdgAxxbr7ccvYHkc9DmKovOVi/mzg==",
+      "size": 81992,
+      "unpackedSize": 382925,
+      "entryCount": 65
+    },
+    {
+      "name": "@postcog/persistence",
+      "version": "0.1.0",
+      "sourceDir": "packages/persistence",
+      "file": "postcog-persistence-0.1.0-93f358059d68.tgz",
+      "sha256": "93f358059d6834b8df0e647eddbe00fb377b73ee9c1003985bb02d9577531795",
+      "integrity": "sha512-ppKOUsn1YEFC6c6qwoRC4cZr0+ZZm2taxIhEsmZoJ6aF0tVPszs3wDfrD3MqeTdhOEFIIc04NJNtVftllFLGbQ==",
+      "size": 14252,
+      "unpackedSize": 60345,
+      "entryCount": 17
+    },
+    {
+      "name": "@postcog/components-react-native",
+      "version": "0.1.0",
+      "sourceDir": "packages/components-react-native",
+      "file": "postcog-components-react-native-0.1.0-07e13b84a765.tgz",
+      "sha256": "07e13b84a765a1962de6f3c8a8c0f9ca54e7547bd004a15d83acbebd00b71922",
+      "integrity": "sha512-h3aDx9gQfnarAsEVvCqZVFcxvr7jK4mWUNPE/1Ecnn929UmfFQyFMhMhuV1QlqaLFYIMEtPfWhOxFne7dCfPxg==",
+      "size": 26842,
+      "unpackedSize": 134034,
+      "entryCount": 37
+    },
+    {
+      "name": "@postcog/renderer-react-native",
+      "version": "0.1.0",
+      "sourceDir": "packages/renderer-react-native",
+      "file": "postcog-renderer-react-native-0.1.0-3e2042217c44.tgz",
+      "sha256": "3e2042217c44046b269f68e5e04bec135a4d9fecf218b192bfa57c071dd74505",
+      "integrity": "sha512-ZQv4vhAPG4gI1QSzh4zc8gurEftHRuHq3Ns5oyJ7onaoGdlsY2IARwsOhUDdFkP921MNtWGk82nEQb7UBTRRrQ==",
+      "size": 13861,
+      "unpackedSize": 56900,
+      "entryCount": 21
+    }
+  ]
+}

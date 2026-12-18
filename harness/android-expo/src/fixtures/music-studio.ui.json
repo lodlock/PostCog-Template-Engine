@@ -1,0 +1,435 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "postcog.music-studio",
+  "kind": "hybrid",
+  "appId": "app.music-studio",
+  "moduleId": "module.music-studio",
+  "title": "PostCog Music Studio",
+  "description": "Declarative music generation demonstration interface for standalone and hosted rendering.",
+  "version": "1.0.0",
+  "optionalCapabilities": ["audio.referenceInput", "music.localModel"],
+  "defaults": {
+    "defaultScreenId": "screen.compose",
+    "presentationMode": "standard",
+    "themeId": "postcog.default.light",
+    "stateDefaults": {
+      "selectedModel": "yue2-compact-q4",
+      "instrumentalOnly": false,
+      "lyrics": "",
+      "musicalStyle": "Warm analog synthwave, 110 BPM",
+      "referenceAudioLabel": "None selected",
+      "temperature": 0.8,
+      "durationSeconds": 30,
+      "seed": 42,
+      "statusMessage": "Ready to compose (offline mock mode).",
+      "statusTone": "idle"
+    }
+  },
+  "customizationPolicy": {
+    "allowThemeOverride": true,
+    "allowDensityOverride": true,
+    "allowModeSwitch": true,
+    "allowSectionReordering": true
+  },
+  "shell": {
+    "id": "shell.music-studio",
+    "title": "PostCog Music Studio",
+    "subtitle": "Offline declarative generation interface",
+    "navigationStyle": "tabs",
+    "headerActions": [
+      {
+        "id": "shell.reset-appearance",
+        "label": "Reset Theme",
+        "variant": "ghost",
+        "action": {
+          "actionId": "settings.resetAppearance"
+        }
+      }
+    ]
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "id": "tab.compose",
+        "label": "Compose",
+        "screenId": "screen.compose",
+        "presentationLevel": "always"
+      },
+      {
+        "id": "tab.presets",
+        "label": "Style Presets",
+        "screenId": "screen.presets",
+        "presentationLevel": "standard"
+      }
+    ]
+  },
+  "screens": [
+    {
+      "id": "screen.compose",
+      "route": "/compose",
+      "title": "Compose Track",
+      "subtitle": "Configure musical direction, lyrics, and generation parameters.",
+      "presentationLevel": "always",
+      "responsive": {
+        "maxContentWidth": 760
+      },
+      "children": [
+        {
+          "id": "music.status",
+          "type": "status-indicator",
+          "presentationLevel": "always",
+          "customization": {
+            "hideable": false,
+            "protectedReason": "critical-status"
+          },
+          "accessibility": {
+            "role": "summary",
+            "liveRegion": "polite"
+          },
+          "props": {
+            "label": "Generation Status",
+            "textBinding": "statusMessage",
+            "statusToneBinding": "statusTone"
+          }
+        },
+        {
+          "id": "section.model",
+          "type": "section",
+          "presentationLevel": "always",
+          "customization": {
+            "hideable": false,
+            "protectedReason": "required-control"
+          },
+          "props": {
+            "label": "Model & Arrangement"
+          },
+          "children": [
+            {
+              "id": "music.model",
+              "type": "select",
+              "presentationLevel": "always",
+              "customization": {
+                "hideable": false,
+                "protectedReason": "required-control"
+              },
+              "field": {
+                "stateKey": "selectedModel",
+                "required": true,
+                "hiddenValuePolicy": "preserve-and-validate",
+                "options": [
+                  {
+                    "value": "yue2-compact-q4",
+                    "label": "YuE2 Compact (On-Device)"
+                  },
+                  {
+                    "value": "yue2-studio-fp16",
+                    "label": "YuE2 Studio (High Fidelity)"
+                  },
+                  {
+                    "value": "yue2-instrumental-lite",
+                    "label": "Instrumental Lite"
+                  }
+                ]
+              },
+              "props": {
+                "label": "Audio Model",
+                "helperText": "Selects the mock generation profile."
+              }
+            },
+            {
+              "id": "music.instrumental-toggle",
+              "type": "toggle",
+              "presentationLevel": "basic",
+              "customization": {
+                "optional": true,
+                "hideable": true
+              },
+              "field": {
+                "stateKey": "instrumentalOnly"
+              },
+              "props": {
+                "label": "Instrumental only",
+                "helperText": "Hides lyrics input while preserving existing draft lyrics."
+              }
+            }
+          ]
+        },
+        {
+          "id": "section.lyrics-style",
+          "type": "section",
+          "presentationLevel": "always",
+          "customization": {
+            "hideable": false,
+            "protectedReason": "required-control"
+          },
+          "props": {
+            "label": "Creative Prompt"
+          },
+          "children": [
+            {
+              "id": "music.style",
+              "type": "text-input",
+              "presentationLevel": "always",
+              "customization": {
+                "hideable": false,
+                "protectedReason": "required-control"
+              },
+              "field": {
+                "stateKey": "musicalStyle",
+                "required": true,
+                "minLength": 3,
+                "maxLength": 240,
+                "hiddenValuePolicy": "preserve-and-validate"
+              },
+              "props": {
+                "label": "Musical Style & Tags",
+                "placeholder": "e.g. Acoustic folk ballad, gentle cello, 92 BPM",
+                "helperText": "Required prompt guiding tempo, genre, and instrumentation."
+              }
+            },
+            {
+              "id": "music.lyrics",
+              "type": "multiline-input",
+              "presentationLevel": "basic",
+              "visibility": {
+                "kind": "falsy",
+                "stateKey": "instrumentalOnly"
+              },
+              "customization": {
+                "optional": true,
+                "hideable": true
+              },
+              "field": {
+                "stateKey": "lyrics",
+                "required": false,
+                "maxLength": 2000,
+                "hiddenValuePolicy": "preserve-skip-optional"
+              },
+              "props": {
+                "label": "Lyrics",
+                "placeholder": "[Verse 1]\nNeon rain on silent glass...",
+                "rows": 4,
+                "helperText": "Optional for vocal tracks; may be hidden in user customization."
+              }
+            }
+          ]
+        },
+        {
+          "id": "section.reference-audio",
+          "type": "section",
+          "presentationLevel": "standard",
+          "requiredCapabilities": ["audio.referenceInput"],
+          "customization": {
+            "optional": true,
+            "hideable": true,
+            "reorderable": true
+          },
+          "props": {
+            "label": "Reference Audio",
+            "helperText": "Optional melodic conditioning clip (requires audio.referenceInput capability)."
+          },
+          "children": [
+            {
+              "id": "music.reference-label",
+              "type": "text",
+              "props": {
+                "textBinding": "referenceAudioLabel"
+              }
+            },
+            {
+              "id": "music.select-reference",
+              "type": "button",
+              "action": {
+                "actionId": "music.selectReferenceAudio",
+                "requiredCapabilities": ["audio.referenceInput"]
+              },
+              "props": {
+                "label": "Choose Reference Clip",
+                "variant": "secondary"
+              }
+            }
+          ]
+        },
+        {
+          "id": "panel.advanced-generation",
+          "type": "collapsible-panel",
+          "presentationLevel": "standard",
+          "customization": {
+            "optional": true,
+            "hideable": true,
+            "collapsible": true,
+            "defaultCollapsed": true,
+            "reorderable": true
+          },
+          "props": {
+            "label": "Advanced Generation Settings"
+          },
+          "children": [
+            {
+              "id": "music.temperature",
+              "type": "slider",
+              "presentationLevel": "standard",
+              "field": {
+                "stateKey": "temperature",
+                "min": 0.1,
+                "max": 1.5,
+                "step": 0.1
+              },
+              "props": {
+                "label": "Sampling Temperature",
+                "helperText": "Higher values increase melodic variation."
+              }
+            },
+            {
+              "id": "music.duration",
+              "type": "numeric-input",
+              "presentationLevel": "standard",
+              "field": {
+                "stateKey": "durationSeconds",
+                "required": true,
+                "min": 5,
+                "max": 240,
+                "hiddenValuePolicy": "preserve-and-validate"
+              },
+              "props": {
+                "label": "Duration (seconds)",
+                "unit": "s"
+              }
+            },
+            {
+              "id": "music.seed",
+              "type": "numeric-input",
+              "presentationLevel": "advanced",
+              "customization": {
+                "optional": true,
+                "hideable": true
+              },
+              "field": {
+                "stateKey": "seed",
+                "min": 0,
+                "max": 999999
+              },
+              "props": {
+                "label": "Deterministic Seed",
+                "helperText": "Visible in advanced presentation mode."
+              }
+            }
+          ]
+        },
+        {
+          "id": "music.waveform-slot",
+          "type": "music:waveform-preview",
+          "presentationLevel": "standard",
+          "customization": {
+            "optional": true,
+            "hideable": true,
+            "reorderable": true
+          },
+          "props": {
+            "label": "Mock Output Waveform",
+            "textBinding": "statusMessage"
+          }
+        },
+        {
+          "id": "music.action-row",
+          "type": "hstack",
+          "presentationLevel": "always",
+          "responsive": {
+            "compactStackDirection": "vertical"
+          },
+          "styleRefs": {
+            "gap": "sm",
+            "justify": "space-between"
+          },
+          "children": [
+            {
+              "id": "music.generate-btn",
+              "type": "button",
+              "customization": {
+                "hideable": false,
+                "protectedReason": "required-control"
+              },
+              "action": {
+                "actionId": "music.generate",
+                "validateScreenBeforeDispatch": true
+              },
+              "props": {
+                "label": "Generate Track",
+                "variant": "primary"
+              }
+            },
+            {
+              "id": "music.reset-btn",
+              "type": "button",
+              "action": {
+                "actionId": "music.resetForm"
+              },
+              "props": {
+                "label": "Reset Form",
+                "variant": "secondary"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "screen.presets",
+      "route": "/presets",
+      "title": "Style Presets",
+      "subtitle": "Apply curated non-executable style templates.",
+      "presentationLevel": "standard",
+      "responsive": {
+        "maxContentWidth": 760
+      },
+      "children": [
+        {
+          "id": "presets.card",
+          "type": "card",
+          "props": {
+            "label": "Curated Mock Presets"
+          },
+          "children": [
+            {
+              "id": "presets.desc",
+              "type": "text",
+              "props": {
+                "text": "Selecting a preset dispatches a declarative action with static JSON parameters."
+              }
+            },
+            {
+              "id": "presets.apply-ambient",
+              "type": "button",
+              "action": {
+                "actionId": "music.applyPreset",
+                "staticParams": {
+                  "presetStyle": "Ambient modular pads, warm tape hiss, 76 BPM",
+                  "instrumentalOnly": true
+                }
+              },
+              "props": {
+                "label": "Apply Ambient Instrumental",
+                "variant": "secondary"
+              }
+            },
+            {
+              "id": "presets.apply-synthwave",
+              "type": "button",
+              "action": {
+                "actionId": "music.applyPreset",
+                "staticParams": {
+                  "presetStyle": "Driving analog synthwave, gated snare, 118 BPM",
+                  "instrumentalOnly": false
+                }
+              },
+              "props": {
+                "label": "Apply Driving Synthwave",
+                "variant": "secondary"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

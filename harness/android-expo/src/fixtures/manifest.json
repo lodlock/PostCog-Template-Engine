@@ -1,0 +1,35 @@
+{
+  "sourceCommit": "ca8b77ce6ab2171e60d5a1d1bcedc9f5ff09eeb4faee67f629e647e944fd6869",
+  "files": [
+    {
+      "source": "templates/music-studio.ui.json",
+      "file": "music-studio.ui.json",
+      "sha256": "8445a2ca3da125a22349a0a22fdc40cde4dda9d4da2ab34a1bb587cc00832f66"
+    },
+    {
+      "source": "templates/music-studio.default-user.json",
+      "file": "music-studio.default-user.json",
+      "sha256": "76c7c3def897fd71d67aaae17d97c8eff0c7732db767ee4a469585d85cfb9273"
+    },
+    {
+      "source": "themes/postcog-default-dark.theme.json",
+      "file": "postcog-default-dark.theme.json",
+      "sha256": "62ff833aa12408f0a5d9c62feb97a0edaaf61b85740785d4d9c40a732afa647a"
+    },
+    {
+      "source": "themes/postcog-default-light.theme.json",
+      "file": "postcog-default-light.theme.json",
+      "sha256": "b43fa39c9e3d6b166586479a8b26098c3e70324d208ef05178a41942e6c64e92"
+    },
+    {
+      "source": "themes/postcog-high-contrast.theme.json",
+      "file": "postcog-high-contrast.theme.json",
+      "sha256": "d43774da118c339197d12963cbed6d0f72d38d7f9904cb641511b3a108bb97ef"
+    },
+    {
+      "source": "themes/postcog-ocean-studio.theme.json",
+      "file": "postcog-ocean-studio.theme.json",
+      "sha256": "21f852a03c507343197b0d70a8e7de6228538c28c538ceb33a38929bbafa152a"
+    }
+  ]
+}

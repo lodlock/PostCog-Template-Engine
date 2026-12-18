@@ -1,0 +1,13 @@
+# Generated or machine-local; never committed (see README.md).
+node_modules/
+android/
+ios/
+.expo/
+.gradle-home/
+.android-user/
+.expo-home/
+.metro-cache/
+.tmp/
+artifacts/
+vendor/pte/*.tgz
+*.log

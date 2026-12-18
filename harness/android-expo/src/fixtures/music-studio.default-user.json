@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "profileId": "default",
+  "global": {
+    "activeThemeId": "postcog.default.light",
+    "appearance": "light",
+    "density": "comfortable",
+    "presentationMode": "standard"
+  },
+  "modules": {
+    "module.music-studio": {
+      "collapsedPanelIds": ["panel.advanced-generation"]
+    }
+  }
+}
