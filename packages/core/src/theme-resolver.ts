@@ -9,7 +9,9 @@ import {
   ThemeAppearanceMode,
   ThemeColorTokens,
   ThemeComponentOverrides,
+  ThemeSelectionMode,
   UiCustomizationPolicySpec,
+  EXTENSION_TOKEN_PATTERN,
 } from '@postcog/schemas';
 import { createBuiltinResolvedTheme } from './builtin-themes';
 import { createDiagnostic, PteDiagnostic } from './diagnostics';
@@ -28,10 +30,24 @@ export interface ResolveThemeOptions {
   moduleId?: string;
 }
 
+export interface ThemeSelectionInfo {
+  /** The theme mode in effect after policy (ADR 0009). */
+  mode: ThemeSelectionMode;
+  /** The mode the user asked for, when it differs from the effective one. */
+  requestedMode?: ThemeSelectionMode;
+  /** The complete theme selected in explicit mode. */
+  explicitThemeId?: string;
+  /** Scope that decided the mode. */
+  decidedBy?: 'global' | 'application' | 'module';
+}
+
 export interface ResolveThemeResult {
   theme: ResolvedTheme;
+  selection: ThemeSelectionInfo;
   diagnostics: PteDiagnostic[];
 }
+
+const EXTENSION_TOKEN_REGEX = new RegExp(EXTENSION_TOKEN_PATTERN);
 
 const ACCENT_COLOR_KEYS = new Set<keyof ThemeColorTokens>(['accent', 'accentMuted', 'accentPressed']);
 const SURFACE_COLOR_KEYS = new Set<keyof ThemeColorTokens>([
@@ -128,6 +144,34 @@ function applyPartialAppearance(
             'warning',
             `${layerPath}.colors.${key}`,
             `Rejected invalid color token "${String(candidate)}"; keeping inherited value.`
+          )
+        );
+      }
+    }
+  }
+
+  if (partial.extensionColors) {
+    for (const key of Object.keys(partial.extensionColors)) {
+      const candidate = (partial.extensionColors as Record<string, unknown>)[key];
+      if (candidate === undefined) continue;
+      if (candidate === null) {
+        recordNullIgnored(`${layerPath}.extensionColors.${key}`, diagnostics);
+        continue;
+      }
+      if (EXTENSION_TOKEN_REGEX.test(key) && typeof candidate === 'string' && isValidColorTokenOrAlias(candidate)) {
+        Object.defineProperty(target.extensionColors, key, {
+          value: candidate.trim(),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      } else {
+        diagnostics.push(
+          createDiagnostic(
+            'INVALID_COLOR_VALUE',
+            'warning',
+            `${layerPath}.extensionColors`,
+            'Rejected an invalid extension color token; keeping the inherited value.'
           )
         );
       }
@@ -473,6 +517,41 @@ function filterModuleAppearanceByPolicy(
     }
   }
 
+  if (partial.extensionColors) {
+    const allowedExt = new Set(policy.allowedExtensionColors ?? []);
+    const kept: Record<string, string> = {};
+    for (const [key, value] of Object.entries(partial.extensionColors)) {
+      if (policy.allowExtensionColorOverride === true || allowedExt.has(key)) {
+        Object.defineProperty(kept, key, { value, enumerable: true, writable: true, configurable: true });
+      } else {
+        diagnostics.push(
+          createDiagnostic(
+            'MODULE_OVERRIDE_BLOCKED_BY_HOST',
+            'warning',
+            `$.moduleTheme.extensionColors`,
+            `Module override for extension color "${key}" blocked by host policy.`
+          )
+        );
+      }
+    }
+    if (Object.keys(kept).length > 0) filtered.extensionColors = kept;
+  }
+
+  // PTE-AUD-032: categories a hosted module can never override are reported, not dropped silently.
+  const neverAllowed: Array<keyof PartialThemeAppearance> = ['density', 'states', 'motion', 'elevation'];
+  for (const category of neverAllowed) {
+    if (partial[category] !== undefined) {
+      diagnostics.push(
+        createDiagnostic(
+          'MODULE_OVERRIDE_BLOCKED_BY_HOST',
+          'warning',
+          `$.moduleTheme.${category}`,
+          `Hosted modules cannot override "${category}"; the host value is kept.`
+        )
+      );
+    }
+  }
+
   return filtered;
 }
 
@@ -549,6 +628,43 @@ function resolveColorAliases(
   resolved.colors = finalized as ThemeColorTokens;
 }
 
+/** Resolves `$colors.x` in secondary color positions against the finalized base colors. */
+function resolveSecondaryColor(
+  value: string,
+  colors: ThemeColorTokens,
+  path: string,
+  diagnostics: PteDiagnostic[]
+): string | undefined {
+  const match = /^\$colors\.([a-zA-Z0-9_]+)$/.exec(value);
+  if (!match) {
+    if (isValidConcreteColor(value)) return value;
+    diagnostics.push(createDiagnostic('INVALID_COLOR_VALUE', 'warning', path, 'Invalid resolved color; falling back to default.'));
+    return undefined;
+  }
+  if (!hasOwn(colors, match[1])) {
+    diagnostics.push(
+      createDiagnostic('INVALID_TOKEN_REFERENCE', 'warning', path, `Unknown color token alias "$colors.${match[1]}"; falling back to default.`)
+    );
+    return undefined;
+  }
+  return colors[match[1] as keyof ThemeColorTokens];
+}
+
+function resolveDependentColors(resolved: ResolvedTheme, baseline: ResolvedTheme, diagnostics: PteDiagnostic[]): void {
+  for (const level of Object.keys(resolved.elevation) as Array<keyof ResolvedTheme['elevation']>) {
+    const spec = resolved.elevation[level];
+    spec.shadowColor =
+      resolveSecondaryColor(spec.shadowColor, resolved.colors, `$.elevation.${level}.shadowColor`, diagnostics) ??
+      baseline.elevation[level].shadowColor;
+  }
+  const ext = createNullRecord<string>();
+  for (const key of Object.keys(resolved.extensionColors)) {
+    const value = resolveSecondaryColor(resolved.extensionColors[key], resolved.colors, `$.extensionColors.${key}`, diagnostics);
+    if (value !== undefined) ext[key] = value;
+  }
+  resolved.extensionColors = { ...ext };
+}
+
 function applyUserScopePreferences(
   target: ResolvedTheme,
   scope: CustomizationScopePreferences | undefined,
@@ -556,36 +672,21 @@ function applyUserScopePreferences(
   allowThemeCustomization: boolean,
   allowColorOverrides: boolean,
   allowDensityOverride: boolean,
-  catalog: Record<string, PostCogThemeDefinition>,
-  appearance: ThemeAppearanceMode,
+  applyTokenOverrides: boolean,
   diagnostics: PteDiagnostic[]
 ): void {
   if (!scope) return;
 
-  if (scope.activeThemeId !== undefined) {
-    if (!allowThemeCustomization) {
-      diagnostics.push(
-        createDiagnostic(
-          'CUSTOMIZATION_BLOCKED_BY_POLICY',
-          'warning',
-          `${scopePath}.activeThemeId`,
-          'User theme selection blocked by host or UI policy.'
-        )
-      );
-    } else {
-      const selected = getOwn(catalog, scope.activeThemeId);
-      if (selected) {
-        const chain = collectInheritanceChain(selected, catalog, diagnostics);
-        for (const item of chain) {
-          applyPartialAppearance(target, item.appearances[appearance], `${scopePath}.activeThemeId(${item.id})`, diagnostics);
-        }
-        target.themeId = selected.id;
-        target.themeName = selected.name;
-      }
-    }
-  }
-
-  if (scope.colorOverrides) {
+  if (scope.colorOverrides && !applyTokenOverrides) {
+    diagnostics.push(
+      createDiagnostic(
+        'THEME_SELECTION_IGNORED',
+        'warning',
+        `${scopePath}.colorOverrides`,
+        'Color overrides are not applied in "inherit" theme mode.'
+      )
+    );
+  } else if (scope.colorOverrides) {
     if (!allowThemeCustomization || !allowColorOverrides) {
       diagnostics.push(
         createDiagnostic(
@@ -638,7 +739,7 @@ function applyUserScopePreferences(
     );
   }
 
-  if (scope.componentStyling?.cornerStyle) {
+  if (scope.componentStyling?.cornerStyle && applyTokenOverrides && allowThemeCustomization) {
     const cornerStyle = scope.componentStyling.cornerStyle;
     if (cornerStyle === 'sharp') {
       target.borders.radii = { none: 0, sm: 2, md: 2, lg: 4, pill: 8 };
@@ -740,46 +841,106 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
     }
   }
 
-  // Layer 5: User customization (global -> application -> module)
+  // Layer 5: User customization (global -> application -> module), ADR 0009.
+  const selection: ThemeSelectionInfo = { mode: 'override' };
   if (userMatchesProfile && options.userCustomization) {
-    applyUserScopePreferences(
-      resolved,
-      options.userCustomization.global,
-      '$.userCustomization.global',
-      allowUserTheme,
-      allowUserColors,
-      allowUserDensity,
-      catalog,
-      appearance,
-      diagnostics
-    );
+    const custom = options.userCustomization;
+    const scopes: Array<{ name: 'global' | 'application' | 'module'; path: string; prefs?: CustomizationScopePreferences }> = [
+      { name: 'global', path: '$.userCustomization.global', prefs: custom.global },
+      {
+        name: 'application',
+        path: `$.userCustomization.applications.${options.appId}`,
+        prefs: options.appId ? getOwn(custom.applications, options.appId) : undefined,
+      },
+      {
+        name: 'module',
+        path: `$.userCustomization.modules.${options.moduleId}`,
+        prefs: options.moduleId ? getOwn(custom.modules, options.moduleId) : undefined,
+      },
+    ];
 
-    const appScopePrefs = options.appId ? getOwn(options.userCustomization.applications, options.appId) : undefined;
-    if (appScopePrefs) {
-      applyUserScopePreferences(
-        resolved,
-        appScopePrefs,
-        `$.userCustomization.applications.${options.appId}`,
-        allowUserTheme,
-        allowUserColors,
-        allowUserDensity,
-        catalog,
-        appearance,
-        diagnostics
-      );
+    // The most specific scope that states a mode decides it; otherwise an explicit theme
+    // selection implies "explicit", and no selection means "override".
+    let requested: ThemeSelectionMode | undefined;
+    let decidedBy: ThemeSelectionInfo['decidedBy'];
+    let explicitId: string | undefined;
+    let explicitPath = '';
+    for (const scope of scopes) {
+      if (scope.prefs?.activeThemeId !== undefined) {
+        explicitId = scope.prefs.activeThemeId;
+        explicitPath = `${scope.path}.activeThemeId`;
+      }
+      if (scope.prefs?.themeMode) {
+        requested = scope.prefs.themeMode;
+        decidedBy = scope.name;
+      } else if (scope.prefs?.activeThemeId !== undefined) {
+        requested = 'explicit';
+        decidedBy = scope.name;
+      }
     }
 
-    const moduleScopePrefs = options.moduleId ? getOwn(options.userCustomization.modules, options.moduleId) : undefined;
-    if (moduleScopePrefs) {
+    let mode: ThemeSelectionMode = requested ?? 'override';
+    if (mode === 'explicit') {
+      const fullSelectionAllowed =
+        allowUserTheme &&
+        (options.hostContext.policy.allowUserFullThemeSelection ?? options.hostContext.mode === 'standalone');
+      const selected = explicitId !== undefined ? getOwn(catalog, explicitId) : undefined;
+      if (!allowUserTheme || !fullSelectionAllowed) {
+        diagnostics.push(
+          createDiagnostic(
+            'CUSTOMIZATION_BLOCKED_BY_POLICY',
+            'warning',
+            explicitPath || '$.userCustomization.themeMode',
+            'Selecting a complete theme is not permitted here; the inherited theme is kept.'
+          )
+        );
+        mode = 'override';
+      } else if (!selected) {
+        diagnostics.push(
+          createDiagnostic(
+            'THEME_NOT_FOUND',
+            'warning',
+            explicitPath || '$.userCustomization.themeMode',
+            explicitId === undefined
+              ? 'Theme mode "explicit" needs an activeThemeId; the inherited theme is kept.'
+              : `Selected theme "${explicitId}" is not in the catalog; the inherited theme is kept.`
+          )
+        );
+        mode = 'override';
+      } else {
+        // The complete theme replaces the inherited (application, host, module) layers.
+        const replaced = createBuiltinResolvedTheme(appearance);
+        for (const item of collectInheritanceChain(selected, catalog, diagnostics)) {
+          applyPartialAppearance(replaced, item.appearances[appearance], `${explicitPath}(${item.id})`, diagnostics);
+        }
+        replaced.themeId = selected.id;
+        replaced.themeName = selected.name;
+        Object.assign(resolved, replaced);
+        selection.explicitThemeId = selected.id;
+      }
+    } else if (explicitId !== undefined) {
+      diagnostics.push(
+        createDiagnostic(
+          'THEME_SELECTION_IGNORED',
+          'warning',
+          explicitPath,
+          `activeThemeId is ignored in "${mode}" theme mode.`
+        )
+      );
+    }
+    selection.mode = mode;
+    if (requested !== undefined && requested !== mode) selection.requestedMode = requested;
+    if (decidedBy) selection.decidedBy = decidedBy;
+
+    for (const scope of scopes) {
       applyUserScopePreferences(
         resolved,
-        moduleScopePrefs,
-        `$.userCustomization.modules.${options.moduleId}`,
+        scope.prefs,
+        scope.path,
         allowUserTheme,
         allowUserColors,
         allowUserDensity,
-        catalog,
-        appearance,
+        mode !== 'inherit',
         diagnostics
       );
     }
@@ -809,6 +970,7 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
   }
 
   resolveColorAliases(resolved, baseline.colors, diagnostics);
+  resolveDependentColors(resolved, baseline, diagnostics);
 
   // Apply typography scale multiplier cleanly to sizes and lineHeights
   const scale = resolved.typography.scaleMultiplier;
@@ -821,6 +983,7 @@ export function resolveTheme(options: ResolveThemeOptions): ResolveThemeResult {
 
   return {
     theme: resolved,
+    selection,
     diagnostics,
   };
 }

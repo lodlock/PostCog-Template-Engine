@@ -59,7 +59,9 @@ export type DiagnosticCode =
   | 'ACTION_IN_FLIGHT'
   | 'ACTION_NOT_CONFIRMED'
   | 'CONFIRMATION_REQUIRED'
-  | 'ACTION_HANDLER_FAILED';
+  | 'ACTION_HANDLER_FAILED'
+  | 'THEME_SELECTION_IGNORED'
+  | 'THEME_NOT_FOUND';
 
 export interface PteDiagnostic {
   code: DiagnosticCode;

@@ -88,16 +88,26 @@ describe('AUD-THM-03 positive: precedence, immutability, determinism, false/zero
     expect(theme.colors.accent.startsWith('#')).toBe(true);
   });
 
-  it('characterization: a user-selected catalog theme layers over the host theme instead of replacing it', () => {
+  // SUPERSEDED (Stage 2, PTE-AUD-033 decision, ADR 0009): this characterization recorded that a
+  // user-selected catalog theme was layered over the host theme. Original assertions:
+  //   expect(theme.themeId).toBe('user.pick');
+  //   expect(theme.colors.accent).toBe('#017279'); // host accent survives under the "selected" theme
+  // Replacement expectation: selecting a complete theme is "explicit" mode. In hosted mode it
+  // requires policy.allowUserFullThemeSelection; without it the host theme is kept and the
+  // selection is reported. When permitted, the selected theme replaces the inherited layers.
+  it('a user-selected complete theme is policy-gated in hosted mode and replaces when allowed (superseded characterization)', () => {
     const partialUserTheme: PostCogThemeDefinition = { ...hostTheme, id: 'user.pick', appearances: { light: { colors: { canvas: '#FAFAFA' } } } };
-    const { theme } = resolveTheme({
-      hostContext: hosted('profile.a'),
-      hostTheme,
-      themeCatalog: { 'user.pick': partialUserTheme },
-      userCustomization: { schemaVersion: '1.0.0', profileId: 'profile.a', global: { activeThemeId: 'user.pick' } },
+    const userCustomization = { schemaVersion: '1.0.0', profileId: 'profile.a', global: { activeThemeId: 'user.pick' } };
+    const blocked = resolveTheme({ hostContext: hosted('profile.a'), hostTheme, themeCatalog: { 'user.pick': partialUserTheme }, userCustomization });
+    expect(blocked.theme.themeId).toBe('host.theme');
+    expect(blocked.diagnostics.map((d) => d.code)).toContain('CUSTOMIZATION_BLOCKED_BY_POLICY');
+    const allowed = resolveTheme({
+      hostContext: hosted('profile.a', { allowUserFullThemeSelection: true }), hostTheme,
+      themeCatalog: { 'user.pick': partialUserTheme }, userCustomization,
     });
-    expect(theme.themeId).toBe('user.pick');
-    expect(theme.colors.accent).toBe('#017279'); // host accent survives under the "selected" theme
+    expect(allowed.theme.themeId).toBe('user.pick');
+    expect(allowed.theme.colors.canvas).toBe('#FAFAFA');
+    expect(allowed.theme.colors.accent).not.toBe('#017279');
   });
 });
 
