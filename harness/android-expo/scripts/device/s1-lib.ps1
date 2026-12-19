@@ -65,13 +65,148 @@ function Add-S1Op([string]$Session, $Op) {
   Add-Content -LiteralPath (Join-Path $S1Root "$Session\operations.jsonl") -Value $line -Encoding utf8
 }
 
-function Add-S1Modification($State, [string]$Kind, [string]$Description, [string]$Restore) {
+# Modifications are journaled as an INTENT before the device command runs, and their outcome
+# afterwards. state: pending (intent written, outcome unknown), applied, not-applied,
+# restore-pending (restoration intent written, outcome unknown), restored.
+# `verify` says how the actual device or computer state can be checked, so an interrupted
+# operation is reconciled against reality (Resolve-S1Pending) instead of being assumed.
+function Add-S1Intent($State, [string]$Kind, [string]$Description, [string]$Restore, $Verify) {
   $id = 'm{0:d3}' -f (@($State.modifications).Count + 1)
   $State.modifications = @($State.modifications) + @([ordered]@{
-    id = $id; at = (Get-Date).ToUniversalTime().ToString('o'); kind = $Kind
-    description = $Description; restore = $Restore; restored = $false; restoredAt = $null
+    id = $id; kind = $Kind; state = 'pending'; description = $Description; restore = $Restore; verify = $Verify
+    intentAt = (Get-Date).ToUniversalTime().ToString('o'); appliedAt = $null; restoreIntentAt = $null; restoredAt = $null; note = ''
   })
   $id
+}
+function Get-S1Mod($State, [string]$Id) { @($State.modifications | Where-Object { $_.id -eq $Id })[0] }
+function Set-S1ModState($State, [string]$Id, [string]$NewState, [string]$Note) {
+  $m = Get-S1Mod $State $Id
+  if (-not $m) { throw "no modification $Id" }
+  $now = (Get-Date).ToUniversalTime().ToString('o')
+  $m.state = $NewState
+  switch ($NewState) { 'applied' { $m.appliedAt = $now } 'restore-pending' { $m.restoreIntentAt = $now } 'restored' { $m.restoredAt = $now } }
+  if ($Note) { $m.note = (("$($m.note) " + $Note).Trim()) }
+}
+# Device files this session created and that are confirmed present (applied).
+function Get-S1OwnedFiles($State, [string[]]$States = @('applied')) {
+  @($State.modifications | Where-Object { $_.kind -eq 'device-file' -and $_.state -in $States } | ForEach-Object { $_.verify.path })
+}
+
+# ---- device queries (internal, read-only) ----
+# Every query checks its exit status and output format. A failed or unrecognised query throws
+# 'S1QUERY: ...'; it is never read as "absent package", "absent file" or "free mapping".
+# Policy self-test: PTE_ADB_SAFE_FAKE_<key> = '<exit>;<line>|<line>' or 'fail' fakes a query.
+function New-S1Context([string]$Session, [switch]$SkipServerCheck) {
+  $st = Read-S1State $Session
+  $local = Read-S1Local $Session
+  $policyTest = $env:PTE_ADB_SAFE_POLICY_TEST -eq '1' -and [bool]$env:PTE_S1_ROOT
+  if (-not $SkipServerCheck) {
+    $srv = Get-S1ServerIdentity
+    if (-not $srv -or $srv.error -or $srv.pid -ne $st.adb.pid -or $srv.path -ne $local.adbPath -or -not (Test-S1SameInstant $srv.startUtc $st.adb.startUtc)) {
+      throw "S1SERVER: adb server on 5037 is not the recorded one (found: $($srv | ConvertTo-Json -Compress))"
+    }
+  }
+  if ($policyTest) { $local.serial = 'POLICYTEST' }
+  @{ session = $Session; adb = $local.adbPath; serial = $local.serial; policyTest = $policyTest; st = $st }
+}
+function Invoke-S1Query($Ctx, [string]$Key, [string[]]$AdbArgs) {
+  if ($Ctx.policyTest) {
+    $v = [Environment]::GetEnvironmentVariable("PTE_ADB_SAFE_FAKE_$Key")
+    if (-not $v) { $v = $script:S1FakeDefaults[$Key] }
+    if ($v -eq 'fail') { $v = '255;error: device offline' }
+    $code, $body = $v -split ';', 2
+    return @{ code = [int]$code; out = @(if ($body) { $body -split '\|' }) }
+  }
+  if (-not $Ctx.serial) { throw 'S1QUERY: no confirmed serial' }
+  $out = & $Ctx.adb -s $Ctx.serial @AdbArgs 2>&1 | ForEach-Object { "$_" }
+  @{ code = $LASTEXITCODE; out = @($out | Where-Object { $_ -ne '' }) }
+}
+$script:S1FakeDefaults = @{
+  exists = '1;ls: x: No such file or directory'; sandbox = '1;ls: x: No such file or directory'
+  pkg = '0;'; reverse = '0;'; locale = '0;Locales for com.postcog.pte.harness for user 0 are []'
+  focus = '0;  mCurrentFocus=Window{1a2b u0 com.postcog.pte.harness/com.postcog.pte.harness.MainActivity}'
+  apkpath = '0;package:/data/app/~~x/com.postcog.pte.harness-y/base.apk'; apksha = '0;0000 /data/app/x/base.apk'
+}
+function Test-S1DeviceFile($Ctx, [string]$Path) {
+  $q = Invoke-S1Query $Ctx 'exists' @('shell', 'ls', '-d', $Path)
+  if ($q.code -eq 0 -and ($q.out -join '').Trim() -eq $Path) { return $true }
+  if ($q.code -eq 1 -and ($q.out -join ' ') -match 'No such file or directory') { return $false }
+  throw "S1QUERY: cannot determine whether $Path exists (exit $($q.code): $($q.out -join ' / '))"
+}
+function Test-S1SandboxFile($Ctx, [string]$Path) {
+  $q = Invoke-S1Query $Ctx 'sandbox' @('shell', 'run-as', $S1Package, 'ls', '-d', $Path)
+  if ($q.code -eq 0 -and ($q.out -join '').Trim() -eq $Path) { return $true }
+  if ($q.code -eq 1 -and ($q.out -join ' ') -match 'No such file or directory') { return $false }
+  throw "S1QUERY: cannot determine whether harness file $Path exists (exit $($q.code): $($q.out -join ' / '))"
+}
+function Test-S1PackageInstalled($Ctx) {
+  $q = Invoke-S1Query $Ctx 'pkg' @('shell', 'pm', 'list', 'packages', $S1Package)
+  if ($q.code -ne 0 -or @($q.out | Where-Object { $_ -notmatch '^package:\S+$' }).Count) { throw "S1QUERY: pm list packages failed or unrecognised (exit $($q.code): $($q.out -join ' / '))" }
+  [bool](@($q.out) -contains "package:$S1Package")
+}
+function Get-S1InstalledApkSha($Ctx) {
+  $q = Invoke-S1Query $Ctx 'apkpath' @('shell', 'pm', 'path', $S1Package)
+  $paths = @($q.out | Where-Object { $_ -match '^package:(/\S+\.apk)$' } | ForEach-Object { $_ -replace '^package:', '' })
+  if ($q.code -ne 0 -or $paths.Count -ne 1) { throw "S1QUERY: pm path failed or not a single APK (exit $($q.code): $($q.out -join ' / '))" }
+  $h = Invoke-S1Query $Ctx 'apksha' @('shell', 'sha256sum', $paths[0])
+  if ($h.code -ne 0 -or ($h.out -join '') -notmatch '^([0-9a-f]{64})\s') { throw "S1QUERY: sha256sum of installed APK failed (exit $($h.code))" }
+  $Matches[1]
+}
+function Get-S1ReverseList($Ctx) {
+  $q = Invoke-S1Query $Ctx 'reverse' @('reverse', '--list')
+  if ($q.code -ne 0 -or @($q.out | Where-Object { $_ -notmatch '^\S+\s+\S+:\S+\s+\S+:\S+$' }).Count) { throw "S1QUERY: reverse --list failed or unrecognised (exit $($q.code): $($q.out -join ' / '))" }
+  @($q.out)
+}
+function Get-S1AppLocales($Ctx) {
+  $q = Invoke-S1Query $Ctx 'locale' @('shell', 'cmd', 'locale', 'get-app-locales', $S1Package)
+  if ($q.code -ne 0 -or ($q.out -join ' ') -notmatch 'Locales for .* are \[(.*)\]') { throw "S1QUERY: get-app-locales failed or unrecognised (exit $($q.code): $($q.out -join ' / '))" }
+  $Matches[1]
+}
+# The focused window, from dumpsys window. Returns @{ ok; line } where ok means the harness has focus.
+function Get-S1Focus($Ctx) {
+  $q = Invoke-S1Query $Ctx 'focus' @('shell', 'dumpsys', 'window')
+  $line = @($q.out | Where-Object { $_ -match '^\s*mCurrentFocus=' })
+  if ($q.code -ne 0 -or $line.Count -lt 1) { throw "S1QUERY: dumpsys window failed or has no mCurrentFocus (exit $($q.code))" }
+  $l = $line[0].Trim()
+  @{ ok = ($l -match "^mCurrentFocus=Window\{\S+ u\d+ $([regex]::Escape($S1Package))/[\w.]+\}$"); line = $l }
+}
+function Find-S1MetroProcess([int]$Port) {
+  @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object {
+      $_.CommandLine -and $_.CommandLine.Contains((Join-Path $S1Harness 'scripts\pte.ps1')) -and $_.CommandLine -match "expo start --dev-client --port $Port\b" })
+}
+
+# Reconcile every pending operation against actual state. Updates $Ctx.st in place and returns
+# one line per decision. A query that cannot decide leaves the operation pending.
+function Resolve-S1Pending($Ctx) {
+  $st = $Ctx.st
+  $log = [System.Collections.Generic.List[string]]::new()
+  foreach ($m in @($st.modifications | Where-Object { $_.state -in 'pending', 'restore-pending' })) {
+    $v = $m.verify
+    try {
+      $present = switch ($v.type) {
+        'device-file' { Test-S1DeviceFile $Ctx $v.path }
+        'sandbox-file' { Test-S1SandboxFile $Ctx $v.path }
+        'reverse' { [bool](@(Get-S1ReverseList $Ctx) -match "\stcp:$($v.port)\s") }
+        'install' { (Test-S1PackageInstalled $Ctx) -and ((Get-S1InstalledApkSha $Ctx) -eq $v.sha256) }
+        'app-locale' { (Get-S1AppLocales $Ctx) -eq $v.value }
+        'pm-clear' { -not (Test-S1SandboxFile $Ctx $v.path) }
+        'host-process' { (Find-S1MetroProcess $v.port).Count -gt 0 }
+        default { throw "S1QUERY: no verification for $($v.type)" }
+      }
+      if ($m.state -eq 'pending') { $new = if ($present) { 'applied' } else { 'not-applied' } }
+      else {
+        $new = switch ($v.type) {
+          'app-locale' { if ((Get-S1AppLocales $Ctx) -eq $v.original) { 'restored' } else { 'applied' } }
+          default { if ($present) { 'applied' } else { 'restored' } }
+        }
+      }
+      Set-S1ModState $st $m.id $new "reconciled from $($m.state) against actual state"
+      $log.Add("$($m.id) $($m.kind): $($m.state) -> $new")
+    } catch {
+      $log.Add("$($m.id) $($m.kind): still $($m.state) (cannot decide: $($_.Exception.Message))")
+    }
+  }
+  $log
 }
 
 function Get-S1ServerIdentity {
@@ -132,10 +267,12 @@ $(if ($State.original) { ($State.original.GetEnumerator() | ForEach-Object { "- 
 
 ## Modifications and their restoration
 
-$(Format-S1Table $State.modifications @('id','at','kind','description','restore','restored','restoredAt'))
+$(Format-S1Table $State.modifications @('id','kind','state','description','restore','intentAt','appliedAt','restoredAt','note'))
+States: pending = intent journaled, outcome not yet confirmed; restore-pending = restoration intent journaled. Recovery reconciles both against the device.
+
 ## Session-owned device files
 
-$(Format-S1Table $State.deviceFiles @('path','createdAt','sha256','removed'))
+$(Format-S1Table @($State.modifications | Where-Object { $_.kind -eq 'device-file' } | ForEach-Object { [ordered]@{ path = $_.verify.path; sha256 = $_.verify.sha256; state = $_.state } }) @('path','sha256','state'))
 ## Session-owned computer files (retained through Stage 3C)
 
 $(Format-S1Table $State.localFiles @('path','sha256','size','note'))

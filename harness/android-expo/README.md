@@ -127,6 +127,9 @@ component registry because React Profiler callbacks do not run in production bui
 Every phone command goes through `scripts/device/adb-safe.ps1`, and the session journal is kept
 by `scripts/device/s1-session.ps1` in `docs/stage3/s1/sessions/<session>/`. The wrapper uses only
 the adb executable that owns the running server (checked before every command), adds the
-confirmed serial to every device command, refuses anything outside the S1 policy, and journals
-every change with its restoration. `scripts/device/test-adb-safe-policy.ps1` checks the policy
-without touching a device. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.
+confirmed serial to every device command, and accepts only an explicit allowlist of S1 command
+forms (no shell operators or compound commands). Every change is journaled as an intent before it
+runs and reconciled against the device afterwards. Failed check queries stop the command, and
+touch input is sent only while the harness has focus. Push sources must be registered session
+files; pull sources must be session-owned device files. `scripts/device/test-adb-safe-policy.ps1` checks the policy
+and the reconciliation of interrupted operations without touching a device. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.

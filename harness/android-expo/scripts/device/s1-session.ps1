@@ -128,10 +128,10 @@ switch ($Command) {
       commit = $head; buildCommit = $BuildCommit; package = $S1Package
       apks = $apks; adb = $adb; device = $null; original = $null
       metroPortCandidate = $null
-      modifications = @(); deviceFiles = @(); localFiles = @(); processes = @()
+      modifications = @(); localFiles = @(); processes = @()
       flags = [ordered]@{
         deviceAccessConfirmedByOwner = $false; harnessInstalledBefore = $null; harnessInstalledBySession = $false
-        recoveryCopyVerified = $false; harnessHasOnlySessionData = $false
+        recoveryCopyVerified = $false; harnessHasOnlySessionData = $false; appLocaleBaseline = $null
       }
       envBaseline = [ordered]@{ file = 'artifacts/s1-sessions/' + $sid + '/env-before.json'; sha256 = (Get-FileHash $snap -Algorithm SHA256).Hash.ToLower(); knownPackagesSha256 = $kp.sha256; knownPackagesSize = $kp.size }
       tests = [ordered]@{}
@@ -172,34 +172,50 @@ switch ($Command) {
   'metro-start' {
     $st = Read-S1State $Session
     if (-not $st.flags.deviceAccessConfirmedByOwner) { throw 'owner has not confirmed device access' }
-    if (@($st.processes | Where-Object { $_.role -eq 'metro' -and -not $_.stopped }).Count) { throw 'a session Metro is already running' }
+    if ($Port -ne $st.metroPortCandidate) { throw "port $Port is not the port chosen in preflight ($($st.metroPortCandidate))" }
+    if (@($st.modifications | Where-Object { $_.kind -eq 'host-process' -and $_.state -in 'pending', 'applied', 'restore-pending' }).Count) { throw 'a session Metro is already recorded (reconcile or stop it first)' }
     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "port $Port is in use on the computer" }
-    $rev = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'adb-safe.ps1') $Session reverse --list
-    if ($LASTEXITCODE -ne 0) { throw 'reverse --list failed' }
-    if ($rev -match "tcp:$Port\b") { throw "device reverse mapping for tcp:$Port already exists: not ours, STOP" }
+    $ctx = New-S1Context $Session
+    $rev = Get-S1ReverseList $ctx   # throws if the query fails; never read as "free"
+    if (@($rev) -match "\stcp:$Port\s") { throw "device reverse mapping for tcp:$Port already exists: not ours, STOP" }
     $logOut = Join-Path (Split-Path (Get-S1LocalPath $Session)) "metro-$Port.out.log"
     $logErr = Join-Path (Split-Path (Get-S1LocalPath $Session)) "metro-$Port.err.log"
+    # Intent first: if the session is interrupted after this point, recovery finds the process by
+    # its command line (this harness's pte.ps1 and the port) and stops only that.
+    $id = Add-S1Intent $st 'host-process' "Metro (pte.ps1 expo start --dev-client --port $Port)" "s1-session.ps1 metro-stop -Session $Session" ([ordered]@{ type = 'host-process'; port = $Port })
+    Write-S1State $st
+    Add-S1Op $Session @{ event = 'metro-intent'; id = $id; port = $Port }
     $env:CI = '1'
     $p = Start-Process -FilePath (Get-Command pwsh).Source -PassThru -WindowStyle Hidden -WorkingDirectory $S1Harness `
       -RedirectStandardOutput $logOut -RedirectStandardError $logErr `
       -ArgumentList @('-NoProfile', '-File', (Join-Path $S1Harness 'scripts\pte.ps1'), 'expo', 'start', '--dev-client', '--port', "$Port", '--offline')
+    $st = Read-S1State $Session
     $st.processes = @($st.processes) + @([ordered]@{ role = 'metro'; pid = $p.Id; startUtc = $p.StartTime.ToUniversalTime().ToString('o'); exe = 'pwsh scripts/pte.ps1 expo start'; port = $Port; stopped = $false })
-    Add-S1Modification $st 'host-process' "Metro (expo start --dev-client --port $Port) wrapper PID $($p.Id)" "s1-session.ps1 metro-stop -Session $Session" | Out-Null
+    Set-S1ModState $st $id 'applied' "wrapper PID $($p.Id)"
     Write-S1State $st
-    Add-S1Op $Session @{ event = 'metro-start'; pid = $p.Id; port = $Port }
+    Add-S1Op $Session @{ event = 'metro-start'; id = $id; pid = $p.Id; port = $Port }
     Write-Output "metro wrapper pid $($p.Id); logs $logOut"
   }
   'metro-stop' {
     $st = Read-S1State $Session
-    foreach ($pr in @($st.processes | Where-Object { $_.role -eq 'metro' -and -not $_.stopped })) {
-      $live = Get-Process -Id $pr.pid -ErrorAction SilentlyContinue
-      if ($live -and (Test-S1SameInstant $live.StartTime $pr.startUtc)) {
-        # The recorded wrapper and its descendants only (taskkill /T walks this PID's tree).
-        & taskkill.exe /PID $pr.pid /T /F | Out-Null
+    $mods = @($st.modifications | Where-Object { $_.kind -eq 'host-process' -and $_.state -in 'pending', 'applied', 'restore-pending' })
+    foreach ($m in $mods) { Set-S1ModState $st $m.id 'restore-pending' 'stop intent' }
+    Write-S1State $st
+    foreach ($m in $mods) {
+      $port = $m.verify.port
+      $targets = @()
+      foreach ($pr in @($st.processes | Where-Object { $_.role -eq 'metro' -and $_.port -eq $port -and -not $_.stopped })) {
+        $live = Get-Process -Id $pr.pid -ErrorAction SilentlyContinue
+        if ($live -and (Test-S1SameInstant $live.StartTime $pr.startUtc)) { $targets += $pr.pid }
+        $pr.stopped = $true
       }
-      $pr.stopped = $true
-      foreach ($m in $st.modifications) { if ($m.kind -eq 'host-process' -and $m.description -match "PID $($pr.pid)\b") { $m.restored = $true; $m.restoredAt = (Get-Date).ToUniversalTime().ToString('o') } }
-      Add-S1Op $Session @{ event = 'metro-stop'; pid = $pr.pid; wasRunning = [bool]$live }
+      # Also a wrapper started after the intent but before its PID was recorded (interrupted start).
+      $targets += @(Find-S1MetroProcess $port | ForEach-Object { [int]$_.ProcessId })
+      foreach ($t in ($targets | Sort-Object -Unique)) { & taskkill.exe /PID $t /T /F | Out-Null }
+      Start-Sleep -Milliseconds 500
+      $still = (Find-S1MetroProcess $port).Count
+      Set-S1ModState $st $m.id $(if ($still) { 'restore-pending' } else { 'restored' }) "stopped PIDs: $($targets -join ',')"
+      Add-S1Op $Session @{ event = 'metro-stop'; id = $m.id; pids = $targets; stillRunning = $still }
     }
     Write-S1State $st
   }

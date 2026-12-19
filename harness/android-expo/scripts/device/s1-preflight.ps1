@@ -68,14 +68,15 @@ if (-not $isExpectedPhone) {
 }
 
 # ---- original values (read-only) ----
-$harnessLine = @(Invoke-Safe shell pm list packages $S1Package) -match "^package:$([regex]::Escape($S1Package))$"
-$installed = [bool]$harnessLine
+# Checked queries: a failed query stops preflight; it is never read as "not installed" or "free".
+$ctx = New-S1Context $Session
+$installed = Test-S1PackageInstalled $ctx
 $tmpList = Invoke-Safe shell ls -la /data/local/tmp
 $dlList = Invoke-Safe shell ls -la /sdcard/Download
 $dlFile = Join-Path $localDir 'preflight-sdcard-download.txt'; $dlList | Set-Content -LiteralPath $dlFile -Encoding utf8
 $tmpFile = Join-Path $localDir 'preflight-data-local-tmp.txt'; $tmpList | Set-Content -LiteralPath $tmpFile -Encoding utf8
 $pteNames = @(($tmpList + $dlList) | Where-Object { $_ -match '\bpte-' })
-$reverse = (Invoke-Safe reverse --list) -join ' / '
+$reverse = (Get-S1ReverseList $ctx) -join ' / '
 
 $original = [ordered]@{
   fontScale = ((Invoke-Safe shell settings get system font_scale) -join '').Trim()
@@ -84,7 +85,7 @@ $original = [ordered]@{
   wmSize = (Invoke-Safe shell wm size) -join ' / '
   wmDensity = (Invoke-Safe shell wm density) -join ' / '
   harnessInstalled = $installed
-  appLocales = if ($installed) { (Invoke-Safe shell cmd locale get-app-locales $S1Package) -join ' ' } else { '(harness not installed: no per-app locale exists)' }
+  appLocales = if ($installed) { Get-S1AppLocales $ctx } else { '(harness not installed: no per-app locale exists)' }
   reverseList = if ($reverse) { $reverse } else { '(empty)' }
   dataLocalTmp = "{0} entries, sha256 {1} (listing kept locally)" -f @($tmpList).Count, (Get-FileHash $tmpFile -Algorithm SHA256).Hash.ToLower()
   sdcardDownload = "{0} entries, sha256 {1} (listing kept locally)" -f @($dlList).Count, (Get-FileHash $dlFile -Algorithm SHA256).Hash.ToLower()
