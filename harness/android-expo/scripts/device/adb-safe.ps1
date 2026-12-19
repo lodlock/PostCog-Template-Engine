@@ -268,6 +268,8 @@ Add-S1Op $Session $op
 if ($ids.Count -or $restoreIds.Count) {
   $ctx2 = New-S1Context $Session -SkipServerCheck
   $res = Resolve-S1Pending $ctx2
+  # A confirmed install (APK hash on the device matches) makes the harness session-owned.
+  if (@($ctx2.st.modifications | Where-Object { $_.kind -eq 'install' -and $_.state -eq 'applied' }).Count) { $ctx2.st.flags.harnessInstalledBySession = $true }
   Write-S1State $ctx2.st
   Add-S1Op $Session @{ event = 'reconcile'; results = @($res) }
   $undecided = @($ctx2.st.modifications | Where-Object { $_.id -in ($ids + $restoreIds) -and $_.state -in 'pending', 'restore-pending' })

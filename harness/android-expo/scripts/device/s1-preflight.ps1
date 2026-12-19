@@ -98,7 +98,10 @@ $original = [ordered]@{
 # ---- command verification against this adb and this device ----
 $ev = Join-Path $dir 'evidence'
 & $local.adbPath help 2>&1 | Set-Content -LiteralPath (Join-Path $ev 'adb-help.txt') -Encoding utf8
-Invoke-Safe shell cmd locale help | Set-Content -LiteralPath (Join-Path $ev 'device-cmd-locale-help.txt') -Encoding utf8
+# 'cmd locale help' prints its help and exits 255 on the test phone; accept it only if the help text is there.
+$lh = & pwsh -NoProfile -File $safe $Session shell cmd locale help
+if (($lh -join ' ') -notmatch 'set-app-locales <PACKAGE_NAME>') { throw "cmd locale help returned no help text (exit $LASTEXITCODE)" }
+$lh | Set-Content -LiteralPath (Join-Path $ev 'device-cmd-locale-help.txt') -Encoding utf8
 Invoke-Safe shell toybox | Set-Content -LiteralPath (Join-Path $ev 'device-toybox.txt') -Encoding utf8
 
 # ---- Metro port: first free in 8090-8099 on the computer and in the device reverse list ----
