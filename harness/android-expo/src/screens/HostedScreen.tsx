@@ -20,6 +20,7 @@ export function HostedScreen() {
   const [appearance, setAppearance] = React.useState<ThemeAppearanceMode>('light');
   const [themeIndex, setThemeIndex] = React.useState(0);
   const [density, setDensity] = React.useState<'comfortable' | 'compact'>('comfortable');
+  const [level, setLevel] = React.useState<'standard' | 'advanced'>('standard');
   const [useHostDialog, setUseHostDialog] = React.useState(false);
   const [activeScreenId, setActiveScreenId] = React.useState<string | undefined>(undefined);
   const [screenStack, setScreenStack] = React.useState<string[]>([]);
@@ -32,8 +33,8 @@ export function HostedScreen() {
   // Must be stable: a new object resolves a new tree, and onResolved stores that tree in state, so
   // building it during render would re-render this screen forever.
   const userCustomization = React.useMemo(
-    () => ({ schemaVersion: '1.1.0' as const, profileId: 'harness.hosted', global: { density } }),
-    [density]
+    () => ({ schemaVersion: '1.1.0' as const, profileId: 'harness.hosted', global: { density, presentationMode: level } }),
+    [density, level]
   );
   const handlers = React.useMemo(() => musicHandlers(setState), [setState]);
   const { errors, rendererProps } = useHostActions({ ui: musicStudioUi, hostContext, state, onStateChange, handlers, log });
@@ -85,6 +86,7 @@ export function HostedScreen() {
         <Button label={`Theme: ${hostTheme.name}`} onPress={() => setThemeIndex((i) => i + 1)} />
         <Button label={`Appearance: ${appearance}`} onPress={() => setAppearance((a) => (a === 'light' ? 'dark' : 'light'))} />
         <Button label={`Density: ${density}`} onPress={() => setDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))} />
+        <Button label={`Level: ${level}`} onPress={() => setLevel((l) => (l === 'standard' ? 'advanced' : 'standard'))} />
         <Button label={`Scroll: ${scrollMode}`} onPress={() => setScrollMode((m) => (m === 'renderer' ? 'host' : 'renderer'))} />
         <Button label={useHostDialog ? 'Confirm: host dialog' : 'Confirm: inline'} onPress={() => setUseHostDialog((v) => !v)} />
       </ButtonRow>

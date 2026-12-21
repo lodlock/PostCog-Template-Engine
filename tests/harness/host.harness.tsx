@@ -212,6 +212,27 @@ describe('confirmation', () => {
   });
 });
 
+describe('drafts', () => {
+  it('survive theme, density and presentation-level changes on Hosted', async () => {
+    await open('hosted');
+    // The advanced-only field is inside this panel.
+    if (all('pte-input-music.duration').length === 0) await press(byId('pte-panel-toggle-panel.advanced-generation'));
+    const field = app.root.findAll((n) => (n.type as unknown) === 'RNTextInput' && n.props.keyboardType === 'default')[0];
+    const id = String(field.props.testID);
+    act(() => field.props.onChangeText('my draft'));
+    const inputs = () => app.root.findAll((n) => (n.type as unknown) === 'RNTextInput').length;
+    const before = inputs();
+    await press(buttonByText(/^Theme: /));
+    await press(buttonByText(/^Density: /));
+    await press(buttonByText('Level: standard'));
+    expect(byId(id).props.value).toBe('my draft');
+    expect(inputs()).toBeGreaterThan(before);
+    await press(buttonByText('Level: advanced'));
+    expect(byId(id).props.value).toBe('my draft');
+    expect(inputs()).toBe(before);
+  });
+});
+
 describe('states (H-2)', () => {
   it('masks the sensitive field and never logs its value', async () => {
     await open('checks');
