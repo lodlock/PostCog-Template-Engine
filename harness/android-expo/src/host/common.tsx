@@ -1,7 +1,8 @@
 // Shared host-side pieces of the harness. The harness plays the HOST: keyboard avoidance,
 // Android Back and outer navigation are implemented here, never inside PTE (PTE-AUD-010).
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { JsonPrimitive, PostCogUiDefinition } from '@postcog/schemas';
 
 export type HarnessState = Record<string, JsonPrimitive | JsonPrimitive[]>;
@@ -17,6 +18,25 @@ export function useHarnessState(ui: PostCogUiDefinition) {
     setState((prev) => ({ ...prev, [key]: value }));
   }, []);
   return { state, setState, onStateChange };
+}
+
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = React.useState(false);
+  React.useEffect(() => {
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', () => setVisible(true)),
+      Keyboard.addListener('keyboardDidHide', () => setVisible(false)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+  return visible;
+}
+
+/** `contentInsets` for a renderer that reaches the bottom edge. The open keyboard covers the navigation bar. */
+export function useContentInsets(): { bottom: number } {
+  const { bottom } = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
+  return React.useMemo(() => ({ bottom: keyboardVisible ? 0 : bottom }), [bottom, keyboardVisible]);
 }
 
 export function Button(props: { label: string; onPress: () => void; selected?: boolean; testID?: string; disabled?: boolean }) {
@@ -36,21 +56,36 @@ export function Button(props: { label: string; onPress: () => void; selected?: b
 
 export function ButtonRow(props: { children: React.ReactNode }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    // ScrollView grows by default; a button row takes only the height of its buttons (H-1).
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={styles.fixed}
+      contentContainerStyle={styles.row}
+    >
       {props.children}
     </ScrollView>
   );
 }
 
 export function LogView(props: { lines: string[]; testID?: string }) {
+  // Bounded height, newest line first, so a growing log never squeezes the module (H-4). Hidden
+  // while typing: the module needs the space above the keyboard. logcat has every line.
+  const { bottom } = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
+  if (keyboardVisible || props.lines.length === 0) return <View style={{ height: keyboardVisible ? 0 : bottom }} />;
   return (
-    <View testID={props.testID} style={styles.log}>
-      {props.lines.slice(-12).map((line, i) => (
-        <Text key={`${i}-${line}`} style={styles.logLine}>
-          {line}
-        </Text>
-      ))}
-    </View>
+    <ScrollView testID={props.testID} nestedScrollEnabled style={[styles.fixed, styles.log, { marginBottom: 12 + bottom }]}>
+      {props.lines
+        .slice(-12)
+        .reverse()
+        .map((line, i) => (
+          <Text key={`${i}-${line}`} style={styles.logLine}>
+            {line}
+          </Text>
+        ))}
+    </ScrollView>
   );
 }
 
@@ -84,8 +119,11 @@ export const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
   buttonTextSelected: { color: '#FFFFFF' },
-  log: { margin: 12, padding: 8, borderRadius: 8, backgroundColor: '#0F172A' },
+  fixed: { flexGrow: 0, flexShrink: 0 },
+  log: { maxHeight: 112, margin: 12, padding: 8, borderRadius: 8, backgroundColor: '#0F172A' },
   logLine: { color: '#E2E8F0', fontFamily: 'monospace', fontSize: 12 },
+  errorSummary: { marginHorizontal: 12, marginVertical: 4, padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#B91C1C', backgroundColor: '#FEF2F2' },
+  errorText: { color: '#7F1D1D', fontSize: 13 },
   heading: { fontSize: 17, fontWeight: '700', color: '#0F172A', paddingHorizontal: 12, paddingTop: 8 },
   note: { fontSize: 13, color: '#334155', paddingHorizontal: 12 },
   fill: { flex: 1 },

@@ -14,6 +14,7 @@
     "typecheck": "tsc -b --force",
     "typecheck:preview": "tsc -p examples/dev-preview/tsconfig.json",
     "test": "vitest run",
+    "test:harness": "vitest run --config vitest.harness.config.ts",
     "test:audit": "vitest run --config vitest.audit.config.ts",
     "test:perf": "vitest run --config vitest.perf.config.ts",
     "test:react18": "node scripts/install-react18-compat.cjs && vitest run --config vitest.react18.config.ts",

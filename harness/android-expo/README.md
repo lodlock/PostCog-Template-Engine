@@ -115,8 +115,12 @@ Standalone, Hosted (host tabs, navigation groups, badges, Back, keyboard avoidan
 appearance and density changes, host confirmation dialog), Degraded (newer-minor definition),
 Language (en/it, decimal input), Persistence (SQLite single-writer and atomic adapters,
 concurrent writers, stale profile, corruption and quarantine, export/import), Slider, Workload
-(W1 typing, W2 session, engine timings), Scaling (W3 at 100/250/500 nodes) and Narrow (320/360 dp
-container).
+(W1 typing, W2 session, engine timings), Scaling (W3 at 100/250/500 nodes), Checks (validation with
+hidden invalid fields, confirmation, a sensitive field, the unavailable state, the error boundary)
+and Narrow (320/360 dp container).
+
+The host code (Back, dispatch, keyboard and inset wiring) is tested on shims with
+`npm run test:harness` from the repository root.
 
 Measurements are logged as `PTE_STAGE3_MEASUREMENT {json}` lines and harness events as
 `PTE_HARNESS <screen> ...`; Stage 3C collects them from logcat. Render counts use a counting

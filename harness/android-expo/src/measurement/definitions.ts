@@ -83,8 +83,109 @@ export function newerMinorDefinition(): string {
         children: [
           { id: 'n.known', type: 'text-input', props: { label: 'Known field' }, field: { stateKey: 'known' } },
           { id: 'n.future', type: 'future-gauge', required: true, props: { label: 'Future control' } },
+          { id: 'n.run', type: 'button', props: { label: 'Run (must be refused)' }, action: { actionId: 'harness.run' } },
         ],
       },
     ],
   });
+}
+
+function singleScreen(id: string, title: string, children: unknown[], extra: Record<string, unknown> = {}): PostCogUiDefinition {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    kind: 'module',
+    moduleId: id,
+    title,
+    version: '1.0.0',
+    defaults: { defaultScreenId: 's.main', presentationMode: 'standard' },
+    screens: [{ id: 's.main', route: '/main', title, children }],
+    ...extra,
+  } as unknown as PostCogUiDefinition;
+}
+
+/**
+ * Validation, hidden invalid fields, a sensitive field and confirmations. `limit` sits in a
+ * collapsed panel and `ticket` is hidden by the presentation level; both start invalid.
+ */
+export function checksDefinition(): PostCogUiDefinition {
+  const confirmationRequired = {
+    title: 'Delete the draft?',
+    message: 'Harness check: nothing is really deleted.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Keep',
+  };
+  return singleScreen(
+    'harness.checks',
+    'Checks',
+    [
+      { id: 'ck.name', type: 'text-input', props: { label: 'Name' }, field: { stateKey: 'name', required: true } },
+      { id: 'ck.count', type: 'numeric-input', props: { label: 'Count (1 to 10)' }, field: { stateKey: 'count', required: true, min: 1, max: 10 } },
+      { id: 'ck.code', type: 'text-input', props: { label: 'Access code (use a made-up value)' }, field: { stateKey: 'code', sensitive: true } },
+      {
+        id: 'ck.panel',
+        type: 'collapsible-panel',
+        props: { label: 'Collapsed settings' },
+        customization: { collapsible: true, defaultCollapsed: true },
+        children: [
+          {
+            id: 'ck.limit',
+            type: 'numeric-input',
+            props: { label: 'Limit (1 to 5)' },
+            field: { stateKey: 'limit', required: true, min: 1, max: 5, hiddenValuePolicy: 'preserve-and-validate' },
+          },
+        ],
+      },
+      {
+        id: 'ck.ticket',
+        type: 'text-input',
+        presentationLevel: 'advanced',
+        props: { label: 'Ticket (advanced)' },
+        field: { stateKey: 'ticket', required: true, hiddenValuePolicy: 'preserve-and-validate' },
+      },
+      { id: 'ck.submit', type: 'button', props: { label: 'Submit' }, action: { actionId: 'harness.submit', validateScreenBeforeDispatch: true } },
+      { id: 'ck.delete', type: 'button', props: { label: 'Delete (confirm)', variant: 'danger' }, action: { actionId: 'harness.delete', confirmationRequired } },
+      {
+        id: 'ck.publish',
+        type: 'button',
+        props: { label: 'Publish (confirm and validate)' },
+        action: {
+          actionId: 'harness.publish',
+          validateScreenBeforeDispatch: true,
+          confirmationRequired: { title: 'Publish?', message: 'Harness check: nothing is really published.' },
+        },
+      },
+    ],
+    {
+      defaults: {
+        defaultScreenId: 's.main',
+        presentationMode: 'standard',
+        stateDefaults: { name: '', count: 5, code: '', limit: 9, ticket: '' },
+      },
+    }
+  );
+}
+
+/** Requires a capability the harness host never grants. */
+export function unavailableDefinition(): PostCogUiDefinition {
+  return singleScreen(
+    'harness.unavailable',
+    'Unavailable',
+    [
+      { id: 'un.note', type: 'text-input', props: { label: 'Note' }, field: { stateKey: 'note' } },
+      { id: 'un.submit', type: 'button', props: { label: 'Submit (must be refused)' }, action: { actionId: 'harness.submit' } },
+    ],
+    { requiredCapabilities: ['harness.missing'] }
+  );
+}
+
+export const THROWING_TYPE = 'harness:throws';
+
+/** The middle component throws while rendering; the fields around it must keep working. */
+export function throwingDefinition(): PostCogUiDefinition {
+  return singleScreen('harness.throwing', 'Error boundary', [
+    { id: 'er.before', type: 'text-input', props: { label: 'Before' }, field: { stateKey: 'before' } },
+    { id: 'er.throws', type: THROWING_TYPE, props: { label: 'Broken component' } },
+    { id: 'er.after', type: 'text-input', props: { label: 'After' }, field: { stateKey: 'after' } },
+  ]);
 }

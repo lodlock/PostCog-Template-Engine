@@ -3,29 +3,39 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { createStandaloneHostContext, validateUiDefinition } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
+import type { PostCogUiDefinition } from '@postcog/schemas';
 import { newerMinorDefinition } from '../measurement/definitions';
-import { styles, useLog } from '../host/common';
-import type { JsonPrimitive } from '@postcog/schemas';
+import { styles, useContentInsets, useHarnessState, useLog } from '../host/common';
+import { useHostActions } from '../host/dispatch';
+
+const HANDLERS = { 'harness.run': () => undefined };
 
 export function DegradedScreen() {
   const validated = React.useMemo(() => validateUiDefinition(newerMinorDefinition()), []);
-  const [state, setState] = React.useState<Record<string, JsonPrimitive | JsonPrimitive[]>>({});
-  const { log } = useLog('degraded');
-  const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.degraded' }), []);
-  if (!validated.valid || !validated.value) {
-    return <Text style={styles.note}>Validation failed: {validated.diagnostics.map((d) => d.code).join(', ')}</Text>;
-  }
+  const codes = validated.diagnostics.map((d) => d.code).join(', ');
+  if (!validated.valid || !validated.value) return <Text style={styles.note}>Validation failed: {codes}</Text>;
   return (
     <View style={styles.fill}>
-      <Text style={styles.note}>Diagnostics: {validated.diagnostics.map((d) => d.code).join(', ') || 'none'}</Text>
-      <PteRenderer
-        ui={validated.value}
-        hostContext={hostContext}
-        state={state}
-        onStateChange={(k, v) => setState((p) => ({ ...p, [k]: v }))}
-        onDispatchAction={() => {}}
-        onComponentError={(error, info) => log(`component error in ${info.nodeId} (${info.componentType})`)}
-      />
+      <Text style={styles.note}>Diagnostics: {codes || 'none'}</Text>
+      <DegradedModule ui={validated.value} />
     </View>
+  );
+}
+
+function DegradedModule({ ui }: { ui: PostCogUiDefinition }) {
+  const { state, onStateChange } = useHarnessState(ui);
+  const { log } = useLog('degraded');
+  const contentInsets = useContentInsets();
+  const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.degraded' }), []);
+  const { rendererProps } = useHostActions({ ui, hostContext, state, onStateChange, handlers: HANDLERS, log });
+  return (
+    <PteRenderer
+      ui={ui}
+      hostContext={hostContext}
+      state={state}
+      contentInsets={contentInsets}
+      onComponentError={(_error, info) => log(`component error in ${info.nodeId} (${info.componentType})`)}
+      {...rendererProps}
+    />
   );
 }

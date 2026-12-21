@@ -1,11 +1,11 @@
 {
   "format": "pte.harness-vendor",
   "formatVersion": 1,
-  "sourceCommit": "ca8b77ce6ab2171e60d5a1d1bcedc9f5ff09eeb4faee67f629e647e944fd6869",
+  "sourceCommit": "c03f5f9edf2b01033f052db37d659bfa64fd17df5f96730b8d7563c30e9747da",
   "sourceTreeClean": true,
   "builtBeforePacking": true,
   "node": "v22.16.0",
-  "npm": "11.11.0",
+  "npm": "10.9.2",
   "packages": [
     {
       "name": "@postcog/schemas",
@@ -44,11 +44,11 @@
       "name": "@postcog/components-react-native",
       "version": "0.1.0",
       "sourceDir": "packages/components-react-native",
-      "file": "postcog-components-react-native-0.1.0-07e13b84a765.tgz",
-      "sha256": "07e13b84a765a1962de6f3c8a8c0f9ca54e7547bd004a15d83acbebd00b71922",
-      "integrity": "sha512-h3aDx9gQfnarAsEVvCqZVFcxvr7jK4mWUNPE/1Ecnn929UmfFQyFMhMhuV1QlqaLFYIMEtPfWhOxFne7dCfPxg==",
-      "size": 26842,
-      "unpackedSize": 134034,
+      "file": "postcog-components-react-native-0.1.0-5ce8a6804330.tgz",
+      "sha256": "5ce8a680433046b7e3cfa7147d0d1944743cee2fda4d8baf3cefec4212c1de12",
+      "integrity": "sha512-srJb3GfJOAAjYDN7OmOI8Tkq14TQGekRG1lc/B12l9hZmWiDn2wnEo4LzxyiqTeiM6bW5R/ufOtsr1j5S4GSgQ==",
+      "size": 27398,
+      "unpackedSize": 135602,
       "entryCount": 37
     },
     {

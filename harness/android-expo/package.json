@@ -15,7 +15,7 @@
     "smoke:compiled": "node scripts/smoke-compiled.cjs"
   },
   "dependencies": {
-    "@postcog/components-react-native": "file:vendor/pte/postcog-components-react-native-0.1.0-07e13b84a765.tgz",
+    "@postcog/components-react-native": "file:vendor/pte/postcog-components-react-native-0.1.0-5ce8a6804330.tgz",
     "@postcog/core": "file:vendor/pte/postcog-core-0.1.0-732bb1057771.tgz",
     "@postcog/persistence": "file:vendor/pte/postcog-persistence-0.1.0-93f358059d68.tgz",
     "@postcog/renderer-react-native": "file:vendor/pte/postcog-renderer-react-native-0.1.0-3e2042217c44.tgz",

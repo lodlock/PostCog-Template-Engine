@@ -7,10 +7,11 @@ import { Text, View } from 'react-native';
 import { createStandaloneHostContext } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import { musicStudioUi } from '../fixtures';
-import { Button, ButtonRow, styles, useHarnessState } from '../host/common';
+import { Button, ButtonRow, styles, useContentInsets, useHarnessState } from '../host/common';
 
 export function NarrowWidthScreen() {
   const { state, onStateChange } = useHarnessState(musicStudioUi);
+  const contentInsets = useContentInsets();
   const [width, setWidth] = React.useState<320 | 360>(320);
   const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.narrow' }), []);
   return (
@@ -21,7 +22,14 @@ export function NarrowWidthScreen() {
       </ButtonRow>
       <Text style={styles.note}>Container width {width} dp; look for clipped or overflowing content.</Text>
       <View style={{ width, flex: 1, borderWidth: 1, borderColor: '#F97316' }}>
-        <PteRenderer ui={musicStudioUi} hostContext={hostContext} state={state} onStateChange={onStateChange} onDispatchAction={() => {}} />
+        <PteRenderer
+          ui={musicStudioUi}
+          hostContext={hostContext}
+          state={state}
+          contentInsets={contentInsets}
+          onStateChange={onStateChange}
+          onDispatchAction={() => {}}
+        />
       </View>
     </View>
   );

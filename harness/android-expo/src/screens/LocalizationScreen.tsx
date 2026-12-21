@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { createStandaloneHostContext } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import type { PostCogUiDefinition } from '@postcog/schemas';
-import { Button, ButtonRow, styles, useHarnessState } from '../host/common';
+import { Button, ButtonRow, styles, useContentInsets, useHarnessState } from '../host/common';
 
 const TRANSLATIONS: Record<string, Record<string, string>> = {
   en: {
@@ -66,6 +66,7 @@ const UI = {
 
 export function LocalizationScreen() {
   const { state, onStateChange } = useHarnessState(UI);
+  const contentInsets = useContentInsets();
   const [language, setLanguage] = React.useState('en');
   const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.localization' }), []);
   const localization = React.useMemo(
@@ -88,6 +89,7 @@ export function LocalizationScreen() {
         hostContext={hostContext}
         localization={localization}
         state={state}
+        contentInsets={contentInsets}
         onStateChange={onStateChange}
         onDispatchAction={() => {}}
       />

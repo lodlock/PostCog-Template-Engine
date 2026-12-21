@@ -2,7 +2,7 @@
 // (plan §7, proposal §3C.5). Works in development and release builds: render counts come from
 // a counting registry, not React Profiler (whose callbacks production React does not call).
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { createStandaloneHostContext, resolvePresentationTree, validateUiDefinition } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import { musicStudioUi, musicStudioUiJson, shippedThemes } from '../fixtures';
@@ -125,9 +125,7 @@ export function WorkloadScreen() {
           <Text style={styles.note}>Unmounted</Text>
         )}
       </View>
-      <ScrollView style={{ maxHeight: 180 }}>
-        <LogView lines={lines} testID="workload-log" />
-      </ScrollView>
+      <LogView lines={lines} testID="workload-log" />
     </View>
   );
 }
