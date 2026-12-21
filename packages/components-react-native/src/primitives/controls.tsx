@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   GestureResponderEvent,
   I18nManager,
   LayoutChangeEvent,
+  Platform,
   Pressable,
   Switch,
   Text,
@@ -359,6 +361,8 @@ export const PteSelect: React.FC<PteComponentProps> = ({ node, theme, callbacks 
 };
 
 interface SliderTouch {
+  /** The finger that started this touch; the end of another finger is not this touch's end. */
+  identifier: string | number;
   /** Touch position relative to the track at touch start (`locationX`). */
   startX: number;
   startPageX: number;
@@ -380,6 +384,8 @@ interface SliderTouch {
  *   committed; release commits once through `onStateChange` when the value changed;
  * - termination (the system or another responder takes the touch) and a change to disabled or
  *   read-only discard the draft and commit nothing; the shown value returns to the bound value;
+ * - on Android, losing window focus (notification shade, dialog, app switch) does the same: the
+ *   system may keep delivering the held finger without a cancel, so its later release is ignored;
  * - a tap (movement at most SLIDER_TAP_SLOP, never captured) commits the tapped position;
  * - an external value change during a drag does not interrupt it: the draft stays and release
  *   commits the gesture's position; a cancelled drag shows the latest bound value.
@@ -421,6 +427,17 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
     touch.current = null;
     setDraft(undefined);
   };
+  // Android only: React Native emits `blur` when the window loses focus. The held finger may still
+  // be delivered (S1 finding SL08), so the touch is dropped here and its release commits nothing.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const subscription = AppState.addEventListener('blur', () => {
+      if (touch.current) cancelGesture();
+    });
+    return () => subscription.remove();
+    // cancelGesture only uses a ref and a state setter, both stable.
+  }, []);
+
   const commit = (value: number | undefined): void => {
     const l = live.current;
     if (value === undefined || l.inactive) return;
@@ -513,7 +530,7 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
               return;
             }
             const n = event.nativeEvent;
-            touch.current = { startX: n.locationX, startPageX: n.pageX, startPageY: n.pageY, maxMove: 0, axis: 'undecided', granted: false };
+            touch.current = { identifier: n.identifier, startX: n.locationX, startPageX: n.pageX, startPageY: n.pageY, maxMove: 0, axis: 'undecided', granted: false };
           }}
           onTouchMove={(event: GestureResponderEvent) => {
             const t = touch.current;
@@ -523,10 +540,10 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
             t.maxMove = Math.max(t.maxMove, Math.abs(dx), Math.abs(dy));
             if (t.axis === 'undecided') t.axis = decideAxis(dx, dy);
           }}
-          onTouchEnd={() => {
+          onTouchEnd={(event: GestureResponderEvent) => {
             const t = touch.current;
-            // A captured drag ends in onResponderRelease.
-            if (!t || t.granted) return;
+            // A captured drag ends in onResponderRelease; a finger whose touch was cancelled is stale.
+            if (!t || t.granted || event.nativeEvent.identifier !== t.identifier) return;
             touch.current = null;
             if (live.current.inactive || t.axis !== 'undecided' || t.maxMove > SLIDER_TAP_SLOP) return;
             commit(valueAt(t.startX));

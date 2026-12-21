@@ -19,6 +19,7 @@ const I18nManager = {
 
 module.exports = {
   __isPteNodeStub: true,
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
   Platform: { OS: 'android', Version: 36, select: (s) => (s.android !== undefined ? s.android : s.default) },
   StyleSheet: { create: (s) => s, flatten: (s) => s },
   useWindowDimensions: () => ({ width: 400, height: 900, scale: 1, fontScale: 1 }),

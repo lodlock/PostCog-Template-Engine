@@ -72,10 +72,13 @@ a clean consumer and checks runtime and type consumption.
     committed. Release commits it once through `onStateChange`, and only if it changed.
   - A tap commits the tapped position.
   - Termination, or a change to disabled or read-only, discards the draft without committing.
+  - On Android, losing window focus (notification shade, dialog, app switch) also discards it, and
+    releasing the finger afterwards commits nothing.
   - An external value change during a drag does not interrupt it.
   - Right-to-left layouts mirror the track.
   - TalkBack adjust actions and the plus and minus buttons are unchanged.
-  - Native behaviour has not been verified on a device yet (Stage 3C).
+  - Verified on a physical Android device (`docs/stage3/s1/S1_REPORT.md`). The window-focus rule was
+    added afterwards and still needs its physical check.
 - **Narrow displays.** `responsive.columns` defaults to one column below 600 dp; rows with
   `compactStackDirection: "vertical"` stack below 480 dp; long option lists render vertically.
 

@@ -32,6 +32,28 @@ export const Platform = {
     specifics.android ?? specifics.default,
 };
 
+type AppStateEvent = 'change' | 'memoryWarning' | 'blur' | 'focus';
+const appStateListeners = new Map<AppStateEvent, Set<(state?: string) => void>>();
+
+/** Mirrors React Native's AppState events; tests raise them with emitTestAppState. */
+export const AppState = {
+  currentState: 'active',
+  addEventListener: (type: AppStateEvent, listener: (state?: string) => void): { remove: () => void } => {
+    const set = appStateListeners.get(type) ?? new Set();
+    set.add(listener);
+    appStateListeners.set(type, set);
+    return { remove: () => void set.delete(listener) };
+  },
+};
+
+export function emitTestAppState(type: AppStateEvent): void {
+  for (const listener of [...(appStateListeners.get(type) ?? [])]) listener();
+}
+
+export function testAppStateListenerCount(type: AppStateEvent): number {
+  return appStateListeners.get(type)?.size ?? 0;
+}
+
 export const StyleSheet = {
   create: <T extends Record<string, unknown>>(styles: T): T => styles,
   flatten: (style: unknown): unknown => style,

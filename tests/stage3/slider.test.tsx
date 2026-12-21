@@ -24,7 +24,7 @@ import {
 import { PteRenderer } from '@postcog/renderer-react-native';
 import { ComponentNodeSpec, FieldBindingSpec, JsonPrimitive, PostCogUiDefinition } from '@postcog/schemas';
 import { standalone, uiWith } from '../audit/helpers';
-import { setTestRTL } from '../helpers/react-native-test-shim';
+import { emitTestAppState, Platform, setTestRTL, testAppStateListenerCount } from '../helpers/react-native-test-shim';
 
 type State = Record<string, JsonPrimitive | JsonPrimitive[]>;
 
@@ -448,5 +448,89 @@ describe('slider identity and render isolation', () => {
     expect(renders['n.s'] - before['n.s']).toBeLessThanOrEqual(6);
     expect(mounts).toBe(1);
     expect(unmounts).toBe(0);
+  });
+});
+
+// S1 finding SL08: opening the notification shade with a second finger takes window focus, but
+// Android keeps delivering the first finger and never cancels it.
+describe('slider: window focus loss', () => {
+  const blur = () => act(() => emitTestAppState('blur'));
+  const setup = (initial = 10) => {
+    const rec: Recorder = { commits: [] };
+    const r = mount(<Host ui={sliderUi()} initial={{ v: initial }} rec={rec} />);
+    act(() => host(r, 'pte-slider-track-n.s').props.onLayout({ nativeEvent: { layout: { width: WIDTH } } }));
+    const shown = () => String(host(r, 'pte-slider-value-n.s').props.children).replace(/,/g, '');
+    return { rec, r, shown };
+  };
+
+  it('discards an active drag, and the stale moves and release commit nothing', () => {
+    const { rec, r, shown } = setup();
+    const before = shown();
+    const g = new Gesture(r).start(20).move(60).move(120);
+    expect(g.granted).toBe(true);
+    expect(shown()).not.toBe(before);
+    blur();
+    expect(shown()).toBe(before);
+    g.move(150);
+    expect(shown()).toBe(before);
+    g.end(160);
+    expect(rec.commits).toEqual([]);
+    expect(shown()).toBe(before);
+  });
+
+  it('does not turn a finger held across focus loss into a tap', () => {
+    const { rec, r } = setup();
+    const g = new Gesture(r).start(100);
+    blur();
+    g.end(100);
+    expect(rec.commits).toEqual([]);
+  });
+
+  it('commits normal drags and taps after a cancelled gesture', () => {
+    const { rec, r } = setup();
+    const stale = new Gesture(r).start(20).move(120);
+    blur();
+    stale.end(120);
+    new Gesture(r).start(20).move(60).move(100).end(100);
+    new Gesture(r).start(150).end(150);
+    expect(rec.commits).toEqual([['v', 50], ['v', 75]]);
+  });
+
+  it('ignores the late end of the cancelled finger while a new touch is down', () => {
+    const { rec, r } = setup();
+    new Gesture(r).start(20);
+    blur();
+    const track = () => host(r, 'pte-slider-track-n.s').props;
+    const second = touchEvent(100);
+    second.nativeEvent = { ...second.nativeEvent, identifier: 2 };
+    act(() => track().onTouchStart(second));
+    act(() => track().onTouchEnd(touchEvent(20)));
+    expect(rec.commits).toEqual([]);
+    act(() => track().onTouchEnd(second));
+    expect(rec.commits).toEqual([['v', 50]]);
+  });
+
+  it('does nothing when no gesture is active, and unsubscribes on unmount', () => {
+    const baseline = testAppStateListenerCount('blur'); // sliders other tests left mounted
+    const { rec, r, shown } = setup();
+    const before = shown();
+    expect(testAppStateListenerCount('blur')).toBe(baseline + 1);
+    blur();
+    expect(shown()).toBe(before);
+    expect(rec.commits).toEqual([]);
+    act(() => r.unmount());
+    expect(testAppStateListenerCount('blur')).toBe(baseline);
+  });
+
+  it('subscribes only on Android (react-native-web rejects the event)', () => {
+    const os = Platform.OS;
+    const baseline = testAppStateListenerCount('blur');
+    Platform.OS = 'web';
+    try {
+      setup();
+      expect(testAppStateListenerCount('blur')).toBe(baseline);
+    } finally {
+      Platform.OS = os;
+    }
   });
 });
