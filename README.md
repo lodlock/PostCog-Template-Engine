@@ -112,5 +112,6 @@ const hostContext = createHostedContext({
 - [Theme Inheritance & Resolution](docs/THEME_RESOLUTION.md)
 - [Application & Module Integration Guide](docs/INTEGRATION_GUIDE.md)
 - [Security & Privacy Model](docs/SECURITY_AND_PRIVACY.md)
+- [Roadmap](docs/ROADMAP.md)
 - [Architecture Decision Records](docs/ADR/0001-workspace-and-package-boundaries.md)
 - [Agent Handoff](AGENT_HANDOFF.md)
