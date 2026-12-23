@@ -388,6 +388,13 @@ describe('slider termination and state changes during a drag', () => {
 });
 
 describe('slider accessibility', () => {
+  it('outlines the track, so its unfilled part shows on a panel of the same colour', () => {
+    const r = mount(<Host ui={sliderUi()} rec={{ commits: [] }} />);
+    const bar = r.root.find((n) => typeof n.type === 'string' && n.props.testID === 'pte-slider-fill-n.s').parent!.parent!;
+    expect(bar.props.style.borderWidth).toBe(1);
+    expect(bar.props.style.borderColor).not.toBe(bar.props.style.backgroundColor);
+  });
+
   it('increment and decrement adjust by one step, snapped to the grid', () => {
     const { r, shown } = setup(sliderUi({ min: -1, max: 1, step: 0.25 }), { v: 0.3 });
     const a11y = (name: string) => act(() => host(r, 'pte-slider-n.s').props.onAccessibilityAction({ nativeEvent: { actionName: name } }));

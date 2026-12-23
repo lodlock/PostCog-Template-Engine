@@ -399,7 +399,7 @@ export const PteRenderer: React.FC<PteRendererProps> = ({
     <PteRendererProvider value={contextValue}>
       <View style={{ flex: scrollMode === 'host' ? undefined : 1, ...insets }}>
         {tree.renderShell ? (
-          <PteShellView ui={ui} resolvedTree={tree} theme={theme} callbacks={callbacks}>
+          <PteShellView ui={ui} resolvedTree={tree} theme={theme} callbacks={callbacks} scrollMode={scrollMode}>
             {content}
           </PteShellView>
         ) : (

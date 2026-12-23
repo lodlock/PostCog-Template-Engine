@@ -207,11 +207,15 @@ describe('scrolling, keyboard and insets (PTE-AUD-010)', () => {
     { id: 'n.inner', type: 'screen', children: [{ id: 'n.p', type: 'text-input', field: { stateKey: 'p' } }] },
   ]);
 
-  it('owns one ScrollView that keeps taps while the keyboard is open', () => {
+  it('owns one content ScrollView, beside the header and never nested, that keeps taps while the keyboard is open', () => {
     const r = mount(<Harness ui={ui} />);
-    const scrolls = r.root.findAll((n) => (n.type as unknown) === 'RNScrollView');
-    expect(scrolls).toHaveLength(1);
-    expect(scrolls[0].props.keyboardShouldPersistTaps).toBe('handled');
+    const isScroll = (n: TestRenderer.ReactTestInstance) => (n.type as unknown) === 'RNScrollView';
+    const scrolls = r.root.findAll(isScroll);
+    expect(scrolls.map((n) => n.props.testID)).toEqual(['pte-shell-header', 'pte-screen-s.main']);
+    for (const scroll of scrolls) {
+      expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+      expect(scroll.findAll(isScroll, { deep: true })).toHaveLength(1); // itself only
+    }
   });
 
   it('renders no ScrollView when the host owns scrolling, and applies host insets', () => {
@@ -328,6 +332,25 @@ describe('host ownership of navigation', () => {
   it('renders no shell or tabs in hosted mode', () => {
     const r = mount(<PteRenderer ui={ui} hostContext={hosted()} state={{}} onStateChange={() => {}} onDispatchAction={() => {}} />);
     expect(r.root.findAllByProps({ testID: 'pte-shell-tabs' })).toHaveLength(0);
+  });
+
+  it('lets a short shell squeeze and scroll its header, not the content', () => {
+    const r = mount(<Harness ui={ui} />);
+    const header = allByTestId(r, 'pte-shell-header')[0];
+    expect(header.type).toBe('RNScrollView');
+    expect(header.props.keyboardShouldPersistTaps).toBe('handled');
+    const content = allByTestId(r, 'pte-shell-content')[0];
+    expect(content.props.style).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 96 });
+    expect(header.props.style.flexGrow).toBe(0);
+    expect(header.props.style.flexShrink).toBeGreaterThan(100 * content.props.style.flexShrink);
+  });
+
+  it('leaves the header at its full height when the host scrolls', () => {
+    const r = mount(<Harness ui={ui} extra={{ scrollMode: 'host' }} />);
+    const header = allByTestId(r, 'pte-shell-header')[0];
+    expect(header.type).toBe('RNView');
+    expect(header.props.style.flexShrink).toBeUndefined();
+    expect(allByTestId(r, 'pte-shell-content')[0].props.style).toEqual({ flex: 1 });
   });
 
   it('routes standalone tab selection to the host when onSelectScreen is supplied, with badges', () => {

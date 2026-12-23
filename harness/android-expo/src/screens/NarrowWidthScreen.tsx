@@ -7,7 +7,8 @@ import { Text, View } from 'react-native';
 import { createStandaloneHostContext } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import { musicStudioUi } from '../fixtures';
-import { Button, ButtonRow, styles, useContentInsets, useHarnessState } from '../host/common';
+import { Button, styles, useContentInsets, useHarnessState } from '../host/common';
+import { MenuRow, ScreenMenu } from '../host/menu';
 
 export function NarrowWidthScreen() {
   const { state, onStateChange } = useHarnessState(musicStudioUi);
@@ -16,11 +17,13 @@ export function NarrowWidthScreen() {
   const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.narrow' }), []);
   return (
     <View style={styles.fill}>
-      <ButtonRow>
-        <Button label="320 dp" selected={width === 320} onPress={() => setWidth(320)} />
-        <Button label="360 dp" selected={width === 360} onPress={() => setWidth(360)} />
-      </ButtonRow>
-      <Text style={styles.note}>Container width {width} dp; look for clipped or overflowing content.</Text>
+      <ScreenMenu>
+        <MenuRow>
+          <Button label="320 dp" selected={width === 320} onPress={() => setWidth(320)} />
+          <Button label="360 dp" selected={width === 360} onPress={() => setWidth(360)} />
+        </MenuRow>
+        <Text style={styles.note}>Container width {width} dp; look for clipped or overflowing content.</Text>
+      </ScreenMenu>
       <View style={{ width, flex: 1, borderWidth: 1, borderColor: '#F97316' }}>
         <PteRenderer
           ui={musicStudioUi}

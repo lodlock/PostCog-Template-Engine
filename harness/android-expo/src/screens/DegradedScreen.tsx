@@ -7,6 +7,7 @@ import type { PostCogUiDefinition } from '@postcog/schemas';
 import { newerMinorDefinition } from '../measurement/definitions';
 import { styles, useContentInsets, useHarnessState, useLog } from '../host/common';
 import { useHostActions } from '../host/dispatch';
+import { ScreenMenu } from '../host/menu';
 
 const HANDLERS = { 'harness.run': () => undefined };
 
@@ -16,7 +17,9 @@ export function DegradedScreen() {
   if (!validated.valid || !validated.value) return <Text style={styles.note}>Validation failed: {codes}</Text>;
   return (
     <View style={styles.fill}>
-      <Text style={styles.note}>Diagnostics: {codes || 'none'}</Text>
+      <ScreenMenu>
+        <Text style={styles.note}>Diagnostics: {codes || 'none'}</Text>
+      </ScreenMenu>
       <DegradedModule ui={validated.value} />
     </View>
   );

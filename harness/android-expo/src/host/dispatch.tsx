@@ -2,7 +2,7 @@
 // through core dispatch (policy, capabilities, validation, confirmation) before any handler.
 // Handlers belong to the application; this file only connects the two (S1 finding H-5).
 import React from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Text, useWindowDimensions, View } from 'react-native';
 import {
   createActionRegistry,
   createDispatchGuard,
@@ -13,7 +13,7 @@ import {
 } from '@postcog/core';
 import type { PteRendererProps } from '@postcog/renderer-react-native';
 import type { JsonPrimitive } from '@postcog/schemas';
-import { styles } from './common';
+import { styles, useKeyboardVisible } from './common';
 
 const NO_ERRORS: FieldValidationError[] = [];
 
@@ -84,7 +84,10 @@ export function useHostActions(options: HostActionsOptions) {
 
 /** All validation errors in one place: some control types do not show their own error text. */
 export function ErrorSummary(props: { errors: FieldValidationError[] }) {
-  if (props.errors.length === 0) return null;
+  const { width, height } = useWindowDimensions();
+  const keyboardVisible = useKeyboardVisible();
+  // Landscape with the keyboard open leaves room for one field, which shows its own error.
+  if (props.errors.length === 0 || (keyboardVisible && width > height)) return null;
   return (
     <View testID="host-validation-summary" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorSummary}>
       {props.errors.slice(0, 3).map((e, i) => (

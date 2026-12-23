@@ -7,8 +7,9 @@ import { createStandaloneHostContext } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import type { PostCogUiDefinition } from '@postcog/schemas';
 import { checksDefinition, THROWING_TYPE, throwingDefinition, unavailableDefinition } from '../measurement/definitions';
-import { Button, ButtonRow, LogView, styles, useHarnessState, useLog } from '../host/common';
+import { Button, MenuLog, styles, useContentInsets, useHarnessState, useLog } from '../host/common';
 import { confirmWithAlert, ErrorSummary, useHostActions } from '../host/dispatch';
+import { MenuRow, ScreenMenu } from '../host/menu';
 
 const FIXTURES = {
   form: { label: 'Form', ui: checksDefinition() },
@@ -35,24 +36,27 @@ export function ChecksScreen() {
   const { lines, log } = useLog('checks');
   return (
     <View style={styles.fill}>
-      <ButtonRow>
-        {(Object.keys(FIXTURES) as FixtureKey[]).map((key) => (
-          <Button key={key} testID={`checks-${key}`} label={FIXTURES[key].label} selected={key === fixture} onPress={() => setFixture(key)} />
-        ))}
-        <Button
-          testID="checks-confirm-mode"
-          label={useHostDialog ? 'Confirm: host dialog' : 'Confirm: inline'}
-          onPress={() => setUseHostDialog((v) => !v)}
-        />
-      </ButtonRow>
+      <ScreenMenu>
+        <MenuRow>
+          {(Object.keys(FIXTURES) as FixtureKey[]).map((key) => (
+            <Button key={key} testID={`checks-${key}`} label={FIXTURES[key].label} selected={key === fixture} onPress={() => setFixture(key)} />
+          ))}
+          <Button
+            testID="checks-confirm-mode"
+            label={useHostDialog ? 'Confirm: host dialog' : 'Confirm: inline'}
+            onPress={() => setUseHostDialog((v) => !v)}
+          />
+        </MenuRow>
+        <MenuLog lines={lines} testID="checks-log" />
+      </ScreenMenu>
       <ChecksModule key={fixture} ui={FIXTURES[fixture].ui} useHostDialog={useHostDialog} log={log} />
-      <LogView lines={lines} testID="checks-log" />
     </View>
   );
 }
 
 function ChecksModule({ ui, useHostDialog, log }: { ui: PostCogUiDefinition; useHostDialog: boolean; log: (line: string) => void }) {
   const { state, onStateChange } = useHarnessState(ui);
+  const contentInsets = useContentInsets();
   const hostContext = React.useMemo(() => createStandaloneHostContext({ profileId: 'harness.checks' }), []);
   const { errors, rendererProps } = useHostActions({ ui, hostContext, state, onStateChange, handlers: HANDLERS, log });
   return (
@@ -62,6 +66,7 @@ function ChecksModule({ ui, useHostDialog, log }: { ui: PostCogUiDefinition; use
         ui={ui}
         hostContext={hostContext}
         componentRegistry={registry}
+        contentInsets={contentInsets}
         state={state}
         onConfirmAction={useHostDialog ? confirmWithAlert : undefined}
         onComponentError={(_error, info) => log(`component error in ${info.nodeId} (${info.componentType})`)}

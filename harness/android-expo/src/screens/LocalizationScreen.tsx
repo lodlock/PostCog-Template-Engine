@@ -6,7 +6,8 @@ import { Text, View } from 'react-native';
 import { createStandaloneHostContext } from '@postcog/core';
 import { PteRenderer } from '@postcog/renderer-react-native';
 import type { PostCogUiDefinition } from '@postcog/schemas';
-import { Button, ButtonRow, styles, useContentInsets, useHarnessState } from '../host/common';
+import { Button, styles, useContentInsets, useHarnessState } from '../host/common';
+import { MenuRow, ScreenMenu } from '../host/menu';
 
 const TRANSLATIONS: Record<string, Record<string, string>> = {
   en: {
@@ -77,13 +78,15 @@ export function LocalizationScreen() {
   const decimalSeparator = (1.5).toLocaleString().replace(/\d/g, '');
   return (
     <View style={styles.fill}>
-      <ButtonRow>
-        <Button label="English" selected={language === 'en'} onPress={() => setLanguage('en')} />
-        <Button label="Italiano" selected={language === 'it'} onPress={() => setLanguage('it')} />
-      </ButtonRow>
-      <Text style={styles.note}>
-        Device locale {deviceLocale}; decimal separator "{decimalSeparator}"; committed amount: {JSON.stringify(state.amount)}
-      </Text>
+      <ScreenMenu>
+        <MenuRow>
+          <Button label="English" selected={language === 'en'} onPress={() => setLanguage('en')} />
+          <Button label="Italiano" selected={language === 'it'} onPress={() => setLanguage('it')} />
+        </MenuRow>
+        <Text style={styles.note}>
+          Device locale {deviceLocale}; decimal separator "{decimalSeparator}"; committed amount: {JSON.stringify(state.amount)}
+        </Text>
+      </ScreenMenu>
       <PteRenderer
         ui={UI}
         hostContext={hostContext}

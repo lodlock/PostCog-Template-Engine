@@ -3,7 +3,8 @@ import React from 'react';
 import { BackHandler, KeyboardAvoidingView, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BackContext, createBackDispatcher } from './host/back';
-import { Button, ButtonRow, styles } from './host/common';
+import { Button, styles } from './host/common';
+import { HarnessMenu, MenuProvider, MenuRow } from './host/menu';
 import { StandaloneScreen } from './screens/StandaloneScreen';
 import { HostedScreen } from './screens/HostedScreen';
 import { DegradedScreen } from './screens/DegradedScreen';
@@ -72,15 +73,33 @@ export default function App() {
           an origin. Android 16 enforces edge-to-edge and does not resize the window. */}
       <KeyboardAvoidingView behavior="padding" style={[styles.fill, { backgroundColor: '#FFFFFF' }]}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.fill}>
-          <ButtonRow>
-            {(Object.keys(SCREENS) as ScreenKey[]).map((key) => (
-              <Button key={key} testID={`nav-${key}`} label={SCREENS[key].label} selected={key === screen} onPress={() => go(key)} />
-            ))}
-          </ButtonRow>
           <BackContext.Provider value={back}>
-            <View style={styles.fill}>
-              <Active />
-            </View>
+            <MenuProvider>
+              {/* The menu layer fills this view, so its button stays clear of the safe-area insets. */}
+              <View style={styles.fill}>
+                <View style={styles.fill}>
+                  <Active />
+                </View>
+                <HarnessMenu
+                  screens={(close) => (
+                    <MenuRow>
+                      {(Object.keys(SCREENS) as ScreenKey[]).map((key) => (
+                        <Button
+                          key={key}
+                          testID={`nav-${key}`}
+                          label={SCREENS[key].label}
+                          selected={key === screen}
+                          onPress={() => {
+                            close();
+                            go(key);
+                          }}
+                        />
+                      ))}
+                    </MenuRow>
+                  )}
+                />
+              </View>
+            </MenuProvider>
           </BackContext.Provider>
         </SafeAreaView>
       </KeyboardAvoidingView>

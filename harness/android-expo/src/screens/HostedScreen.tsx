@@ -1,5 +1,5 @@
 // Screen 2: the same template hosted by a minimal host shell (plan §4.1.2, §4.2, §4.3, §4.5).
-// The host renders tabs, navigation groups and badges, owns Back (App owns keyboard avoidance), and
+// The host renders tabs, navigation groups and badges in its menu, owns Back (App owns keyboard avoidance), and
 // changes theme, appearance and density while the module keeps its drafts and navigation.
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -8,13 +8,15 @@ import { PteRenderer } from '@postcog/renderer-react-native';
 import type { ThemeAppearanceMode } from '@postcog/schemas';
 import { musicStudioUi, shippedThemes } from '../fixtures';
 import { useScreenBack } from '../host/back';
-import { Button, ButtonRow, LogView, styles, useHarnessState, useLog } from '../host/common';
+import { Button, MenuLog, styles, useContentInsets, useHarnessState, useLog } from '../host/common';
 import { confirmWithAlert, ErrorSummary, useHostActions } from '../host/dispatch';
+import { MenuRow, ScreenMenu } from '../host/menu';
 import { musicHandlers } from '../host/music-handlers';
 
 export function HostedScreen() {
   const { state, setState, onStateChange } = useHarnessState(musicStudioUi);
   const { lines, log } = useLog('hosted');
+  const contentInsets = useContentInsets();
   const [open, setOpen] = React.useState(true);
   const [scrollMode, setScrollMode] = React.useState<'renderer' | 'host'>('renderer');
   const [appearance, setAppearance] = React.useState<ThemeAppearanceMode>('light');
@@ -72,6 +74,7 @@ export function HostedScreen() {
       state={state}
       activeScreenId={activeScreenId}
       scrollMode={scrollMode}
+      contentInsets={contentInsets}
       onSelectScreen={selectScreen}
       onResolved={({ tree: next }) => setTree(next)}
       onConfirmAction={useHostDialog ? confirmWithAlert : undefined}
@@ -81,32 +84,35 @@ export function HostedScreen() {
 
   return (
     <View style={styles.fill}>
-      <ButtonRow>
-        <Button label={open ? 'Close module' : 'Open module'} onPress={() => setOpen((o) => !o)} />
-        <Button label={`Theme: ${hostTheme.name}`} onPress={() => setThemeIndex((i) => i + 1)} />
-        <Button label={`Appearance: ${appearance}`} onPress={() => setAppearance((a) => (a === 'light' ? 'dark' : 'light'))} />
-        <Button label={`Density: ${density}`} onPress={() => setDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))} />
-        <Button label={`Level: ${level}`} onPress={() => setLevel((l) => (l === 'standard' ? 'advanced' : 'standard'))} />
-        <Button label={`Scroll: ${scrollMode}`} onPress={() => setScrollMode((m) => (m === 'renderer' ? 'host' : 'renderer'))} />
-        <Button label={useHostDialog ? 'Confirm: host dialog' : 'Confirm: inline'} onPress={() => setUseHostDialog((v) => !v)} />
-      </ButtonRow>
-      {open && tree ? (
-        <ButtonRow>
-          {tree.visibleTabs.map((tab) => (
-            <Button
-              key={tab.id}
-              label={tab.badge !== undefined ? `${tab.label} (${tab.badge})` : tab.label}
-              selected={tab.screenId === tree.activeScreenId}
-              onPress={() => selectScreen(tab.screenId)}
-            />
-          ))}
-          {tree.navigationGroups.map((g) => (
-            <Text key={g.id} style={styles.note}>
-              {g.label}: {g.screenIds.length}
-            </Text>
-          ))}
-        </ButtonRow>
-      ) : null}
+      <ScreenMenu>
+        <MenuRow>
+          <Button label={open ? 'Close module' : 'Open module'} onPress={() => setOpen((o) => !o)} />
+          <Button label={`Theme: ${hostTheme.name}`} onPress={() => setThemeIndex((i) => i + 1)} />
+          <Button label={`Appearance: ${appearance}`} onPress={() => setAppearance((a) => (a === 'light' ? 'dark' : 'light'))} />
+          <Button label={`Density: ${density}`} onPress={() => setDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))} />
+          <Button label={`Level: ${level}`} onPress={() => setLevel((l) => (l === 'standard' ? 'advanced' : 'standard'))} />
+          <Button label={`Scroll: ${scrollMode}`} onPress={() => setScrollMode((m) => (m === 'renderer' ? 'host' : 'renderer'))} />
+          <Button label={useHostDialog ? 'Confirm: host dialog' : 'Confirm: inline'} onPress={() => setUseHostDialog((v) => !v)} />
+        </MenuRow>
+        {open && tree ? (
+          <MenuRow>
+            {tree.visibleTabs.map((tab) => (
+              <Button
+                key={tab.id}
+                label={tab.badge !== undefined ? `${tab.label} (${tab.badge})` : tab.label}
+                selected={tab.screenId === tree.activeScreenId}
+                onPress={() => selectScreen(tab.screenId)}
+              />
+            ))}
+            {tree.navigationGroups.map((g) => (
+              <Text key={g.id} style={styles.note}>
+                {g.label}: {g.screenIds.length}
+              </Text>
+            ))}
+          </MenuRow>
+        ) : null}
+        <MenuLog lines={lines} testID="hosted-log" />
+      </ScreenMenu>
       {open ? <ErrorSummary errors={errors} /> : null}
       {open ? (
         scrollMode === 'host' ? (
@@ -122,7 +128,6 @@ export function HostedScreen() {
       ) : (
         <Text style={styles.note}>Module closed. Drafts and navigation reset when the module is reopened.</Text>
       )}
-      <LogView lines={lines} />
     </View>
   );
 }

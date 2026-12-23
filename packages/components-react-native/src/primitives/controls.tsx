@@ -585,6 +585,9 @@ export const PteSlider: React.FC<PteComponentProps> = ({ node, theme, callbacks 
             style={{
               height: 8,
               borderRadius: theme.borders.radii.pill,
+              // The outline keeps the track visible where the background is surfaceMuted too (panels).
+              borderWidth: 1,
+              borderColor: theme.colors.borderStrong,
               backgroundColor: theme.colors.surfaceMuted,
               overflow: 'hidden',
               pointerEvents: 'none',

@@ -52,6 +52,8 @@ a clean consumer and checks runtime and type consumption.
   `keyboardShouldPersistTaps="handled"`. If your screen already scrolls, pass `scrollMode="host"`.
   Keyboard avoidance (`KeyboardAvoidingView` or your library of choice) and the Android Back
   button are host responsibilities.
+- **Short screens.** When the standalone shell is too short for its header and 96 dp of content (landscape with the
+  keyboard open), the header shrinks and scrolls. Your own fixed rows above the renderer still take their height.
 - **Safe areas.** Pass `contentInsets` from your safe-area provider; PTE does not depend on one.
 - **Confirmation.** Without `onConfirmAction` the renderer shows an inline confirmation panel.
   Pass `onConfirmAction(request)` to use a native dialog; return `true` to proceed.

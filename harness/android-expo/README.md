@@ -122,6 +122,9 @@ concurrent writers, stale profile, corruption and quarantine, export/import), Sl
 hidden invalid fields, confirmation, a sensitive field, the unavailable state, the error boundary)
 and Narrow (320/360 dp container).
 
+The floating button opens the menu with the screen list, the active screen's controls and its log. Drag it out of the
+way; it always stays above the keyboard. Its transparency is set in the menu, from 0 to 90%. Module screens have no other harness controls on them.
+
 The host code (Back, dispatch, keyboard and inset wiring) is tested on shims with
 `npm run test:harness` from the repository root.
 

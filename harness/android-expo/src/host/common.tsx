@@ -69,6 +69,23 @@ export function ButtonRow(props: { children: React.ReactNode }) {
   );
 }
 
+/** The newest log lines, for the harness menu. logcat has every line. */
+export function MenuLog(props: { lines: string[]; testID?: string }) {
+  if (props.lines.length === 0) return null;
+  return (
+    <View testID={props.testID} style={styles.log}>
+      {props.lines
+        .slice(-6)
+        .reverse()
+        .map((line, i) => (
+          <Text key={`${i}-${line}`} style={styles.logLine}>
+            {line}
+          </Text>
+        ))}
+    </View>
+  );
+}
+
 export function LogView(props: { lines: string[]; testID?: string }) {
   // Bounded height, newest line first, so a growing log never squeezes the module (H-4). Hidden
   // while typing: the module needs the space above the keyboard. logcat has every line.
@@ -76,7 +93,7 @@ export function LogView(props: { lines: string[]; testID?: string }) {
   const keyboardVisible = useKeyboardVisible();
   if (keyboardVisible || props.lines.length === 0) return <View style={{ height: keyboardVisible ? 0 : bottom }} />;
   return (
-    <ScrollView testID={props.testID} nestedScrollEnabled style={[styles.fixed, styles.log, { marginBottom: 12 + bottom }]}>
+    <ScrollView testID={props.testID} nestedScrollEnabled style={[styles.fixed, styles.log, { maxHeight: 112, marginBottom: 12 + bottom }]}>
       {props.lines
         .slice(-12)
         .reverse()
@@ -120,7 +137,7 @@ export const styles = StyleSheet.create({
   buttonText: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
   buttonTextSelected: { color: '#FFFFFF' },
   fixed: { flexGrow: 0, flexShrink: 0 },
-  log: { maxHeight: 112, margin: 12, padding: 8, borderRadius: 8, backgroundColor: '#0F172A' },
+  log: { margin: 12, padding: 8, borderRadius: 8, backgroundColor: '#0F172A' },
   logLine: { color: '#E2E8F0', fontFamily: 'monospace', fontSize: 12 },
   errorSummary: { marginHorizontal: 12, marginVertical: 4, padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#B91C1C', backgroundColor: '#FEF2F2' },
   errorText: { color: '#7F1D1D', fontSize: 13 },
