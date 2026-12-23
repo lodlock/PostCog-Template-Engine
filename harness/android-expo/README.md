@@ -15,7 +15,7 @@ and device access belong to Stage 3B/3C and need separate approval.**
 ```powershell
 pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 npm run typecheck
 pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 expo --version
-pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 --pte-cwd <dir inside the worktree> npx tsc --noEmit
+pwsh -NoProfile -File harness/android-expo/scripts/pte.ps1 --pte-cwd <dir inside the repository> npx tsc --noEmit
 ```
 
 The wrapper applies `env.ps1` in its own process, verifies that every isolation variable resolves
@@ -61,7 +61,7 @@ the archives themselves are not committed and must be re-packed from that commit
 Then execute the installed compiled packages (Stage 3B):
 
 ```powershell
-node scripts/smoke-compiled.cjs   # writes artifacts/reports/smoke-compiled.json; prints PTE_COMPILED_SMOKE ok
+node scripts/smoke-compiled.cjs   # writes artifacts/reports/smoke-compiled-<UTC time>.json; prints PTE_COMPILED_SMOKE ok
 ```
 
 It runs `node_modules/@postcog/*/dist` directly and fails if any PTE module resolves to the
@@ -95,14 +95,17 @@ node scripts/verify-bundle.cjs --map artifacts/release-maps/<the .packager.map> 
 - Signing: both variants use `android/app/debug.keystore`, which is the Expo template's public
   debug keystore. The release APK is for local testing only and must never be distributed.
 - `verify-apk.ps1`: signature, signer, package, SDK levels, ABI, permissions, manifest facts,
-  16 KB alignment, Hermes bytecode, and the preserved source maps and R8 mapping.
+  16 KB alignment, Hermes bytecode, and the preserved source maps and R8 mapping. With
+  `-Preserved <build id>` it checks an existing build instead and changes no artifact.
+- Reports and artifacts are never overwritten. A new APK may not be used on a device until the
+  owner authorizes it in `scripts/device/approved-builds.json`.
 
 ## Metro
 
 `metro.config.js` makes the harness the only project root and watch folder, resolves modules
 only from `harness/android-expo/node_modules`, and blocks the repository's `packages/`,
-`examples/` and root `node_modules` (in this worktree and in the base checkout) as well as every
-sibling worktree. It refuses to load if a block pattern would match the harness.
+`examples/` and root `node_modules` as well as any
+worktree under `.worktrees/`. It refuses to load if a block pattern would match the harness.
 
 ```powershell
 node scripts/verify-metro-config.cjs   # block list and settings, no bundling
@@ -128,6 +131,19 @@ component registry because React Profiler callbacks do not run in production bui
 
 ## Device sessions (Stage 3C)
 
+Sessions run only from the canonical `main` checkout and only with an approved build.
+`scripts/device/approved-builds.json` lists each build's commit, APK hashes and the owner's
+authorization; `s1-session.ps1 init` uses its `current` build. It checks:
+
+- the repository: `main`, not a linked worktree, the same root commit, registry committed;
+- the APK: SHA-256, size, and the verification report that names its build commit;
+- the source: whether the files that go into an APK differ from the build commit. Documentation
+  commits do not count. If source differs, `init` stops unless `-AcceptSourceDrift` is given, and
+  Metro never starts.
+
+To approve another build, the owner authorizes it, then its entry is added and committed. Finished
+sessions are listed under `closedSessions` and cannot be written to.
+
 Every phone command goes through `scripts/device/adb-safe.ps1`, and the session journal is kept
 by `scripts/device/s1-session.ps1` in `docs/stage3/s1/sessions/<session>/`. The wrapper uses only
 the adb executable that owns the running server (checked before every command), adds the
@@ -136,4 +152,5 @@ forms (no shell operators or compound commands). Every change is journaled as an
 runs and reconciled against the device afterwards. Failed check queries stop the command, and
 touch input is sent only while the harness has focus. Push sources must be registered session
 files; pull sources must be session-owned device files. `scripts/device/test-adb-safe-policy.ps1` checks the policy
-and the reconciliation of interrupted operations without touching a device. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.
+and the reconciliation of interrupted operations, and `test-s1-provenance.ps1` the build and
+repository checks, without touching a device or starting adb. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.

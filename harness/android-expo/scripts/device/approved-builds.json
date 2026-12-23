@@ -1,0 +1,98 @@
+{
+  "format": "pte.approved-builds",
+  "formatVersion": 1,
+  "note": "Which APKs a device session may install. Adding a build or changing a status needs the owner's explicit authorization, recorded in 'authorization', and must be committed. Never change a recorded hash.",
+  "repository": {
+    "branch": "main",
+    "rootCommit": "a4398abb6649f5ba85c8f2ed3558e11ef2123a89cb5d405eb867dad65552a3ce"
+  },
+  "current": "s1r-471cbe28be19",
+  "apkInputs": [
+    "packages",
+    ":(exclude)packages/**/*.md",
+    "harness/android-expo/index.ts",
+    "harness/android-expo/app.json",
+    "harness/android-expo/metro.config.js",
+    "harness/android-expo/package.json",
+    "harness/android-expo/package-lock.json",
+    "harness/android-expo/tsconfig.json",
+    "harness/android-expo/plugins",
+    "harness/android-expo/src",
+    "harness/android-expo/vendor",
+    "harness/android-expo/scripts/gradle"
+  ],
+  "closedSessions": ["s1-20261219T0230Z-a4dd"],
+  "builds": [
+    {
+      "id": "s1r-471cbe28be19",
+      "status": "approved",
+      "description": "Corrected build, R1 to R7. For the S1 follow-up.",
+      "buildCommit": "471cbe28be1935cc6550a3c5de611b628fd7a7474b86cb4af7969a64a73e8a2d",
+      "packedFromCommit": "c03f5f9edf2b01033f052db37d659bfa64fd17df5f96730b8d7563c30e9747da",
+      "provenanceReport": {
+        "file": "artifacts/reports/apk-verification.json",
+        "sha256": "7a084146038aae9f2464b69262d10a6e8867879054e51908ead0160eb0e630d6"
+      },
+      "authorization": {
+        "by": "owner",
+        "date": "2026-12-23",
+        "scope": "release APK selected for the S1 follow-up; the follow-up itself still needs approval"
+      },
+      "apks": {
+        "release": {
+          "approved": true,
+          "file": "artifacts/apk/pte-harness-release-471cbe28be19.apk",
+          "sha256": "980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7",
+          "size": 22890024
+        },
+        "debug": {
+          "approved": false,
+          "note": "Byte-identical to the S1 debug APK. Not selected by the owner for the follow-up.",
+          "file": "artifacts/apk/pte-harness-debug-471cbe28be19.apk",
+          "sha256": "a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77",
+          "size": 65557505
+        }
+      }
+    },
+    {
+      "id": "s1-2bbc4a321097",
+      "status": "historical",
+      "description": "Original build tested in S1 (session s1-20261219T0230Z-a4dd). Kept as evidence.",
+      "buildCommit": "2bbc4a321097227a07f71ca7c041e31e025f780c91c8c8e2b4d121aaefbfb77b",
+      "apks": {
+        "release": {
+          "approved": false,
+          "file": "artifacts/apk/pte-harness-release-2bbc4a321097.apk",
+          "sha256": "3e8b1d10eb4bea076a312a03185ea5a4197be60067af4f999e9e9f88fd247dd8",
+          "size": 22878056
+        },
+        "debug": {
+          "approved": false,
+          "file": "artifacts/apk/pte-harness-debug-2bbc4a321097.apk",
+          "sha256": "a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77",
+          "size": 65557505
+        }
+      }
+    },
+    {
+      "id": "s3b-9e1667eca699",
+      "status": "historical",
+      "description": "Earlier Stage 3B build, replaced before S1. Kept as evidence.",
+      "buildCommit": "9e1667eca699b279304396d28b47bba6a11d7c4c17e58c5a4c7465b6b6ab6282",
+      "apks": {
+        "release": {
+          "approved": false,
+          "file": "artifacts/apk/pte-harness-release-9e1667eca699.apk",
+          "sha256": "7cbde38aa4fdfa4b5a13b0878f36a052fd8499e941d10b0c941d244c37e8fc9e",
+          "size": 22878056
+        },
+        "debug": {
+          "approved": false,
+          "file": "artifacts/apk/pte-harness-debug-9e1667eca699.apk",
+          "sha256": "947914f3d6205cfbbfb596e86ef24903d5d4f87a0d27a6322b7c4f53652e1fbb",
+          "size": 65557477
+        }
+      }
+    }
+  ]
+}

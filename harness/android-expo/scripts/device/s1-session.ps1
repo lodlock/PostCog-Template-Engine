@@ -1,5 +1,5 @@
 # Stage 3C S1 session journal commands. Run from any shell:
-#   pwsh -NoProfile -File scripts/device/s1-session.ps1 init
+#   pwsh -NoProfile -File scripts/device/s1-session.ps1 init [-Build <id>] [-AcceptSourceDrift]
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 test   -Session <S> -Id SL02 -Status pass -Notes "..." [-Evidence a,b]
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 note   -Session <S> -Notes "..."
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 flag   -Session <S> -Name <flag> -Value <true|false|text>
@@ -7,6 +7,9 @@
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 metro-start -Session <S> -Port <p>
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 metro-stop  -Session <S>
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 render -Session <S>
+# init works only in the canonical main checkout and only with a build that approved-builds.json marks as
+# approved (default: its 'current' build). -AcceptSourceDrift, for the release APK only, records that the
+# source has moved on since the build; the results then describe the build commit, not HEAD.
 # Device facts are recorded by s1-preflight.ps1, and every adb command goes through adb-safe.ps1.
 param(
   [Parameter(Mandatory, Position = 0)][ValidateSet('init', 'test', 'note', 'flag', 'local-file', 'metro-start', 'metro-stop', 'render', 'remaining')][string]$Command,
@@ -19,16 +22,13 @@ param(
   [string]$Value,
   [string]$Path,
   [int]$Port,
-  [string[]]$Items
+  [string[]]$Items,
+  [string]$Build,
+  [switch]$AcceptSourceDrift
 )
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 
-# Checkpoints from the Stage 3B record; the APKs must match these exactly.
-$BuildCommit = '2bbc4a321097227a07f71ca7c041e31e025f780c91c8c8e2b4d121aaefbfb77b'
-$Expected = [ordered]@{
-  release = @{ file = 'artifacts\apk\pte-harness-release-2bbc4a321097.apk'; sha256 = '3e8b1d10eb4bea076a312a03185ea5a4197be60067af4f999e9e9f88fd247dd8'; size = 22878056 }
-  debug   = @{ file = 'artifacts\apk\pte-harness-debug-2bbc4a321097.apk'; sha256 = 'a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77'; size = 65557505 }
-}
+if ($Command -ne 'init') { Assert-S1SessionOpen $Session }
 
 $S1Tests = [ordered]@{
   F01 = 'Release APK: standalone start without Metro'
@@ -81,32 +81,26 @@ switch ($Command) {
     $sid = 's1-{0}-{1}' -f (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmZ'), ([Guid]::NewGuid().ToString('N').Substring(0, 4))
     $dir = Join-Path $S1Root $sid
     if (Test-Path -LiteralPath $dir) { throw "session directory exists: $dir" }
+    if (Test-Path -LiteralPath (Split-Path (Get-S1LocalPath $sid))) { throw "local session folder exists for $sid" }
 
-    # 1. Build checkpoint is an ancestor of HEAD.
-    Push-Location $S1Worktree
-    try {
-      $head = (git rev-parse HEAD).Trim()
-      git merge-base --is-ancestor $BuildCommit $head; if ($LASTEXITCODE -ne 0) { throw "build commit $BuildCommit is not an ancestor of HEAD $head" }
-      $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-      if ($branch -ne 'stage3-native-validation') { throw "wrong branch $branch" }
-    } finally { Pop-Location }
+    # 1. Canonical repository, committed registry.
+    $registry = Read-S1Registry
+    $repo = Assert-S1Repository $S1Worktree $registry
+    if (Test-S1PolicyMode) { Write-Host 'policy self-test: registry commit check skipped' } else { Assert-S1RegistryCommitted $S1Worktree }
+    $head = $repo.head
 
-    # 2. Full SHA-256 and size of both APKs against the recorded values and the .sha256 files.
-    $apks = [ordered]@{}
-    foreach ($v in $Expected.Keys) {
-      $e = $Expected[$v]; $f = Join-Path $S1Harness $e.file
-      $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower()
-      $len = (Get-Item -LiteralPath $f).Length
-      $side = ((Get-Content -LiteralPath "$f.sha256" -Raw).Trim() -split '\s+')[0].ToLower()
-      if ($h -ne $e.sha256 -or $side -ne $e.sha256 -or $len -ne $e.size) { throw "$v APK mismatch: sha256 $h (sidecar $side), size $len" }
-      $apks[$v] = [ordered]@{ variant = $v; file = $e.file.Replace('\', '/'); sha256 = $h; size = $len; verifiedAt = (Get-Date).ToUniversalTime().ToString('o') }
+    # 2. Approved build: authorization, recorded build commit, SHA-256, size, source comparison.
+    $bld = Resolve-S1Build $S1Worktree $S1Harness $registry $Build $head
+    $apks = $bld.apks
+    if ($bld.drift.Count -and -not $AcceptSourceDrift) {
+      throw "PROVENANCE: the source no longer matches build $($bld.id): $($bld.drift -join ', '). The APK is unchanged, but it does not represent this checkout. Ask the owner; -AcceptSourceDrift records the difference."
     }
 
     # 3. The running adb server and the exact executable that owns it (no adb server contact).
     $srv = Get-S1ServerIdentity
     if (-not $srv) { throw 'no adb server is listening on 5037: STOP (never start one)' }
     if ($srv.error) { throw $srv.error }
-    $verOut = & $srv.path version
+    $verOut = if (Test-S1PolicyMode) { 'Android Debug Bridge version 0.0.0', 'Version 0.0.0-policytest' } else { & $srv.path version }
     $ver = ($verOut | Select-String '^Version (\S+)').Matches[0].Groups[1].Value
     $adb = [ordered]@{
       path = ConvertTo-S1PortablePath $srv.path; version = $ver; pid = $srv.pid; startUtc = $srv.startUtc
@@ -125,7 +119,7 @@ switch ($Command) {
 
     $state = [ordered]@{
       session = $sid; status = 'pre-device'; createdAt = (Get-Date).ToUniversalTime().ToString('o'); updatedAt = $null
-      commit = $head; buildCommit = $BuildCommit; package = $S1Package
+      commit = $head; buildId = $bld.id; buildCommit = $bld.buildCommit; sourceDrift = @($bld.drift); package = $S1Package
       apks = $apks; adb = $adb; device = $null; original = $null
       metroPortCandidate = $null
       modifications = @(); localFiles = @(); processes = @()
@@ -140,7 +134,7 @@ switch ($Command) {
     foreach ($t in $S1Tests.Keys) { $state.tests[$t] = [ordered]@{ title = $S1Tests[$t]; status = 'not-executed'; at = $null; notes = ''; evidence = @() } }
     New-Item -ItemType File -Path (Join-Path $dir 'operations.jsonl') | Out-Null
     Write-S1State $state
-    Add-S1Op $sid @{ event = 'init'; commit = $head; apks = $apks; adb = $adb }
+    Add-S1Op $sid @{ event = 'init'; commit = $head; buildId = $bld.id; buildCommit = $bld.buildCommit; sourceDrift = @($bld.drift); apks = $apks; adb = $adb }
     Write-Output $sid
   }
   'test' {
@@ -172,6 +166,9 @@ switch ($Command) {
   'metro-start' {
     $st = Read-S1State $Session
     if (-not $st.flags.deviceAccessConfirmedByOwner) { throw 'owner has not confirmed device access' }
+    # Metro serves this checkout's JavaScript, so it must match the approved build exactly.
+    $drift = @(Get-S1SourceDrift $S1Worktree (Read-S1Registry) $st.buildCommit)
+    if ($drift.Count) { throw "PROVENANCE: Metro would serve source that differs from build $($st.buildId): $($drift -join ', ')" }
     if ($Port -ne $st.metroPortCandidate) { throw "port $Port is not the port chosen in preflight ($($st.metroPortCandidate))" }
     if (@($st.modifications | Where-Object { $_.kind -eq 'host-process' -and $_.state -in 'pending', 'applied', 'restore-pending' }).Count) { throw 'a session Metro is already recorded (reconcile or stop it first)' }
     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "port $Port is in use on the computer" }

@@ -3,7 +3,8 @@
 #   pwsh -NoProfile -File scripts/device/adb-safe.ps1 <session> [--pte-out <file>] [--pte-log <file>] <adb args...>
 #
 #   --pte-out <file>  binary-safe capture of stdout (cmd.exe raw redirection); exec-out only
-#   --pte-log <file>  also save text output to this file (inside the worktree)
+#   --pte-log <file>  also save text output to this file
+#   Both must name a new file inside this session's own artifacts or evidence folder.
 #
 # Guarantees:
 #   - the adb server on 5037 must still be the recorded process (PID, executable, start time);
@@ -18,9 +19,11 @@
 #     (exit 93) and is never read as "absent";
 #   - touch and key input is sent only while the harness has window focus (exit 94 otherwise);
 #   - push sources must be session-registered computer files; pull sources must be session-owned
-#     device files.
+#     device files;
+#   - an install is checked again against approved-builds.json; closed sessions are refused.
 # Exit codes: 91 server changed, 92 refused by policy, 93 query failed, 94 harness not in front,
-# 95 outcome could not be determined (left pending), 99 simulated interruption (self-test only).
+# 95 outcome could not be determined (left pending), 96 closed session,
+# 99 simulated interruption (self-test only).
 # No param() block: adb options must not bind to script parameters.
 
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
@@ -35,8 +38,11 @@ while ($argv.Count -gt 0 -and $argv[0].StartsWith('--pte-')) {
     default { throw "unknown option $($argv[0])" }
   }
 }
+if (Test-S1SessionClosed $Session) { Write-Error "adb-safe REFUSED: session $Session is closed evidence" -ErrorAction Continue; exit 96 }
+$sessionDirs = @((Join-Path $S1Harness "artifacts\s1-sessions\$Session\"), (Join-Path $S1Root "$Session\evidence\"))
 foreach ($f in @($outFile, $logFile) | Where-Object { $_ }) {
-  if (-not $f.StartsWith($S1Worktree + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "output file outside the worktree: $f" }
+  if (-not ($sessionDirs | Where-Object { $f.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })) { Write-Error "adb-safe REFUSED: output file outside this session's folders: $f" -ErrorAction Continue; exit 92 }
+  if (Test-Path -LiteralPath $f) { Write-Error "adb-safe REFUSED: output file exists, evidence is never overwritten: $f" -ErrorAction Continue; exit 92 }
   New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null
 }
 $pkg = $S1Package
@@ -172,6 +178,9 @@ switch ($cmd) {
     foreach ($o in @($rest | Select-Object -First ($rest.Count - 1))) { if ($o -ne '-r') { Deny "install option $o is not allowed" } }
     $h = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLower()
     if ($h -ne $match[0].sha256) { Deny "install: $apk SHA-256 $h differs from recorded $($match[0].sha256)" }
+    $registry = Read-S1Registry
+    if (-not $policyTest) { try { Assert-S1RegistryCommitted $S1Worktree } catch { Deny "install: $($_.Exception.Message)" } }
+    if (-not (Test-S1ApkApproved $registry $st.buildId $h)) { Deny "install: APK $h is not an approved APK of build '$($st.buildId)' in approved-builds.json" }
     if ($null -eq $st.flags.harnessInstalledBefore) { Deny 'install: preflight has not recorded whether the harness was installed before' }
     if ($st.flags.harnessInstalledBefore) { Deny 'the harness was installed before this session: STOP before replacing it' }
     $installed = Invoke-Checked { Test-S1PackageInstalled $ctx }

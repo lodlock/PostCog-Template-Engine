@@ -1,11 +1,12 @@
 # Shared helpers for the Stage 3C device session journal. Dot-source only.
-# The journal lives in docs/stage3/s1/sessions/<session>/ inside the worktree:
+# The journal lives in docs/stage3/s1/sessions/<session>/ in the main checkout:
 #   state.json        current state (original values, modifications, device files, tests)
 #   operations.jsonl  append-only log of every adb command and session event
 #   journal.md        human-readable view, regenerated after every change
 #   evidence/         logcat excerpts, screenshots, dumps
 # state.json is replaced atomically (write to a temporary file, then rename), so an interruption
 # leaves either the old or the new state, never a partial file.
+# Sessions listed as closed in approved-builds.json are evidence: every write to them throws.
 
 $ErrorActionPreference = 'Stop'
 $S1Harness = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -13,6 +14,7 @@ $S1Worktree = (Resolve-Path (Join-Path $S1Harness '..\..')).Path
 # PTE_S1_ROOT redirects the journal for the wrapper's own policy self-test only.
 $S1Root = if ($env:PTE_S1_ROOT) { $env:PTE_S1_ROOT } else { Join-Path $S1Worktree 'docs\stage3\s1\sessions' }
 $S1Package = 'com.postcog.pte.harness'
+. (Join-Path $PSScriptRoot 's1-provenance.ps1')
 
 # Machine- and device-identifying values (the full adb path, the device serial) are kept out of
 # the committed journal, in the gitignored artifacts folder. The committed state records the adb
@@ -24,13 +26,14 @@ function Read-S1Local([string]$Session) {
   Get-Content -LiteralPath $p -Raw | ConvertFrom-Json -AsHashtable
 }
 function Write-S1Local([string]$Session, $Local) {
+  Assert-S1SessionOpen $Session
   $p = Get-S1LocalPath $Session
   New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
   $Local | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$p.tmp" -Encoding utf8
   Move-Item -LiteralPath "$p.tmp" -Destination $p -Force
 }
 function ConvertTo-S1PortablePath([string]$Path) {
-  $Path.Replace($env:ProgramData, '%ProgramData%').Replace([Environment]::GetFolderPath('UserProfile'), '%USERPROFILE%').Replace($S1Worktree, '<worktree>')
+  $Path.Replace($env:ProgramData, '%ProgramData%').Replace([Environment]::GetFolderPath('UserProfile'), '%USERPROFILE%').Replace($S1Worktree, '<repo>')
 }
 function Get-S1MaskedSerial([string]$Serial) {
   $h = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Serial))).Substring(0, 8).ToLower()
@@ -49,6 +52,7 @@ function Read-S1State([string]$Session) {
 }
 
 function Write-S1State($State) {
+  Assert-S1SessionOpen $State.session
   $d = Join-Path $S1Root $State.session
   $State.updatedAt = (Get-Date).ToUniversalTime().ToString('o')
   $tmp = Join-Path $d 'state.json.tmp'
@@ -58,6 +62,7 @@ function Write-S1State($State) {
 }
 
 function Add-S1Op([string]$Session, $Op) {
+  Assert-S1SessionOpen $Session
   $o = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o') }
   foreach ($k in $Op.Keys) { $o[$k] = $Op[$k] }
   $Op = $o
@@ -99,7 +104,7 @@ function Get-S1OwnedFiles($State, [string[]]$States = @('applied')) {
 function New-S1Context([string]$Session, [switch]$SkipServerCheck) {
   $st = Read-S1State $Session
   $local = Read-S1Local $Session
-  $policyTest = $env:PTE_ADB_SAFE_POLICY_TEST -eq '1' -and [bool]$env:PTE_S1_ROOT
+  $policyTest = Test-S1PolicyMode
   if (-not $SkipServerCheck) {
     $srv = Get-S1ServerIdentity
     if (-not $srv -or $srv.error -or $srv.pid -ne $st.adb.pid -or $srv.path -ne $local.adbPath -or -not (Test-S1SameInstant $srv.startUtc $st.adb.startUtc)) {
@@ -209,7 +214,12 @@ function Resolve-S1Pending($Ctx) {
   $log
 }
 
+function Test-S1PolicyMode { $env:PTE_ADB_SAFE_POLICY_TEST -eq '1' -and [bool]$env:PTE_S1_ROOT }
 function Get-S1ServerIdentity {
+  # Policy self-test: a fixed stand-in, so the test needs no adb server and runs no adb executable.
+  if (Test-S1PolicyMode) {
+    return [ordered]@{ pid = $(if ($env:PTE_ADB_SAFE_FAKE_server) { [int]$env:PTE_ADB_SAFE_FAKE_server } else { 1 }); path = (Join-Path $PSHOME 'pwsh.exe'); startUtc = '2026-01-01T00:00:00.0000000Z' }
+  }
   $c = @(Get-NetTCPConnection -LocalPort 5037 -State Listen -ErrorAction SilentlyContinue)
   if ($c.Count -eq 0) { return $null }
   $ownerPids = @($c.OwningProcess | Sort-Object -Unique)
@@ -250,8 +260,9 @@ pwsh -NoProfile -File scripts/device/s1-recover.ps1 -Session $($State.session) -
 
 ## Build under test
 
-$(Format-S1Table @($State.apks.release, $State.apks.debug) @('variant','file','sha256','size'))
-Commit: ``$($State.commit)``
+$(Format-S1Table @($State.apks.Values) @('variant','file','sha256','size'))
+Approved build: ``$($State.buildId)``, built from commit ``$($State.buildCommit)``.
+Checkout at session start: ``$($State.commit)``. APK inputs that differ from the build commit: $(if (@($State.sourceDrift).Count) { @($State.sourceDrift) -join ', ' } else { 'none' }).
 
 ## adb server (must not change)
 

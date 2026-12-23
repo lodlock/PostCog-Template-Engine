@@ -18,6 +18,7 @@ param(
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 if (-not $OwnerConfirmed) { throw 'the owner must confirm device availability first (-OwnerConfirmed)' }
 $safe = Join-Path $PSScriptRoot 'adb-safe.ps1'
+Assert-S1SessionOpen $Session
 $st = Read-S1State $Session
 $dir = Get-S1Dir $Session
 $localDir = Split-Path (Get-S1LocalPath $Session)

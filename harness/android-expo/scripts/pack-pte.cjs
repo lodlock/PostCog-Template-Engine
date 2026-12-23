@@ -86,10 +86,7 @@ for (const [name, dir] of PACKAGES) {
   } else {
     fs.renameSync(staged, target);
   }
-  // Remove superseded archives of this package (single files only).
-  for (const f of fs.readdirSync(VENDOR)) {
-    if (f !== file && f.startsWith(`${base}-`) && f.endsWith('.tgz')) fs.unlinkSync(path.join(VENDOR, f));
-  }
+  // Superseded archives stay: existing APKs were built from them, and their names cannot collide.
   entries.push({
     name,
     version: info.version,

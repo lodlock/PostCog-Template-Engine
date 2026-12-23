@@ -21,6 +21,7 @@
 param([Parameter(Mandatory)][string]$Session, [switch]$Apply)
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 $safe = Join-Path $PSScriptRoot 'adb-safe.ps1'
+if (Test-S1SessionClosed $Session) { "STOP: session $Session is closed evidence; there is nothing to recover. Nothing was sent to the phone."; exit 96 }
 
 try { $ctx = New-S1Context $Session } catch { "STOP: $($_.Exception.Message). Nothing was sent to the phone."; exit 91 }
 "Session $Session, status $($ctx.st.status)"

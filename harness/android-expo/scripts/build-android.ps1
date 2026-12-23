@@ -4,6 +4,8 @@
 #   pwsh -NoProfile -File scripts/build-android.ps1 -Variant release [-Offline]
 #
 # Run `npx expo prebuild --platform android --no-install` (with scripts/env.ps1 -Gradle) first.
+# A new APK is not approved for device use: that needs the owner's authorization, recorded in
+# scripts/device/approved-builds.json.
 # Build debug and release one after the other, never concurrently.
 #
 # Isolation: GRADLE_USER_HOME, ANDROID_USER_HOME, TEMP/TMP and java.io.tmpdir under <h>; the JDK
@@ -183,7 +185,9 @@ $report = [ordered]@{
   log = $log.Substring($worktree.Length + 1)
   resources = $samplesFile.Substring($worktree.Length + 1)
 }
-$reportFile = Join-Path $reportDir "build-$Variant.json"
+# One report per commit and run. build-debug.json and build-release.json without a suffix are Stage 3 evidence.
+$short = (& git -C $worktree rev-parse HEAD).Trim().Substring(0, 12)
+$reportFile = Join-Path $reportDir "build-$Variant-$short-$stamp.json"
 $report | ConvertTo-Json -Depth 4 | Set-Content $reportFile -Encoding utf8
 $report | ConvertTo-Json -Depth 4
 if ($aborted) { throw "Build stopped: $aborted" }

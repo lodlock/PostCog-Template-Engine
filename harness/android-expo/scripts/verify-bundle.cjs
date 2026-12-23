@@ -28,6 +28,10 @@ const analyzeOnly = mapArg > 0 ? path.resolve(process.argv[mapArg + 1]) : undefi
 const reportArg = process.argv.indexOf('--report');
 const reportName = reportArg > 0 ? process.argv[reportArg + 1] : undefined;
 if (reportName !== undefined && !/^[a-z0-9-]+$/.test(reportName)) throw new Error('--report takes a plain name');
+// Reports are evidence: an existing one is never overwritten. Without --report the name has a time stamp.
+const stamp = new Date().toISOString().replace(/[-:.]/g, '');
+const reportFile = path.join(reportDir, `${reportName ?? `bundle-${variant}-${stamp}`}.json`);
+if (fs.existsSync(reportFile)) throw new Error(`report exists, choose another --report name: ${reportFile}`);
 const bundle = path.join(outDir, 'index.android.bundle');
 const map = analyzeOnly ?? `${bundle}.map`;
 const started = Date.now();
@@ -130,7 +134,7 @@ const report = {
   problems,
 };
 if (!analyzeOnly || reportName) {
-  fs.writeFileSync(path.join(reportDir, `${reportName ?? `bundle-${variant}`}.json`), JSON.stringify(report, null, 2) + '\n');
+  fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
 }
 console.log(JSON.stringify(report, null, 2));
 if (problems.length) process.exit(1);

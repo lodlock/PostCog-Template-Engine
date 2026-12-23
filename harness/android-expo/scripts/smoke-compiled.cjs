@@ -13,7 +13,7 @@
  * schema validation and presentation resolution, and persistence API availability.
  *
  * Usage (from the harness, after `npm ci` and verify:packed):  node scripts/smoke-compiled.cjs
- * Writes artifacts/reports/smoke-compiled.json. Exit code 0 only when every check passes.
+ * Writes artifacts/reports/smoke-compiled-<UTC time>.json, never over an existing report. Exit code 0 only when every check passes.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -343,9 +343,9 @@ async function main() {
     failed: failed.length,
     results,
   };
-  const out = path.join(HARNESS, 'artifacts', 'reports', 'smoke-compiled.json');
+  const out = path.join(HARNESS, 'artifacts', 'reports', `smoke-compiled-${report.generatedAt.replace(/[-:.]/g, '')}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+  fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   for (const r of results) console.log(`${r.ok ? 'ok  ' : 'FAIL'} [${r.group}] ${r.name}${r.ok ? '' : ` — ${r.error}`}`);
   console.log(`loaded compiled modules per package: ${JSON.stringify(perPackage)}`);
   console.log(`${report.passed}/${report.total} passed; report: ${path.relative(HARNESS, out)}`);

@@ -1,6 +1,7 @@
 # Offline regression tests for adb-safe.ps1 and s1-recover.ps1. Touches no device and runs no adb
 # device command: the wrapper runs in policy-test mode against a throwaway journal under <h>/.tmp
-# (removed afterwards), and device query results are faked with PTE_ADB_SAFE_FAKE_<key>.
+# (removed afterwards), and the adb server identity and device query results are faked with
+# PTE_ADB_SAFE_FAKE_<key>. No adb executable is started.
 #   pwsh -NoProfile -File scripts/device/test-adb-safe-policy.ps1
 $ErrorActionPreference = 'Stop'
 $h = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -11,7 +12,8 @@ $env:PTE_ADB_SAFE_POLICY_TEST = '1'
 $sid = (& pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') init | Select-Object -Last 1).Trim()
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 $pkg = 'com.postcog.pte.harness'
-$rel = Join-Path $h 'artifacts\apk\pte-harness-release-2bbc4a321097.apk'
+$rel = Join-Path $h 'artifacts\apk\pte-harness-release-471cbe28be19.apk'   # approved
+$orig = Join-Path $h 'artifacts\apk\pte-harness-release-2bbc4a321097.apk'  # original S1 build
 $old = Join-Path $h 'artifacts\apk\pte-harness-release-9e1667eca699.apk'
 $sessArt = Join-Path $h "artifacts\s1-sessions\$sid"
 $export = Join-Path $sessArt "pte-transfer-$sid.db"
@@ -28,13 +30,17 @@ Set-Fixture {
 }
 
 $fail = 0; $count = 0
+$closed = @((Read-S1Registry).closedSessions)[0]
+$closedDirs = @((Join-Path $S1Worktree "docs\stage3\s1\sessions\$closed"), (Join-Path $h "artifacts\s1-sessions\$closed"))
+function Get-ClosedHash { (@($closedDirs | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File } | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n") }
+$closedBefore = Get-ClosedHash
 function Clear-Fakes { Get-ChildItem Env: | Where-Object Name -like 'PTE_ADB_SAFE_FAKE_*' | ForEach-Object { Remove-Item "Env:$($_.Name)" } }
-function Test-Case([string]$want, [string[]]$a, [hashtable]$fakes = @{}, [string]$label = '') {
+function Test-Case([string]$want, [string[]]$a, [hashtable]$fakes = @{}, [string]$label = '', [string]$session = $sid) {
   Clear-Fakes
   foreach ($k in $fakes.Keys) { Set-Item "Env:PTE_ADB_SAFE_FAKE_$k" $fakes[$k] }
-  $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'adb-safe.ps1') $sid @a 2>&1
+  $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'adb-safe.ps1') $session @a 2>&1
   $code = $LASTEXITCODE
-  $got = switch ($code) { 0 { 'allow' } 92 { 'deny' } 93 { 'query-fail' } 94 { 'not-front' } 99 { 'interrupted' } default { "exit$code" } }
+  $got = switch ($code) { 0 { 'allow' } 91 { 'server' } 96 { 'closed' } 92 { 'deny' } 93 { 'query-fail' } 94 { 'not-front' } 99 { 'interrupted' } default { "exit$code" } }
   $script:count++
   $ok = $got -eq $want; if (-not $ok) { $script:fail++ }
   "{0} {1,-11} {2}{3}{4}" -f $(if ($ok) { 'ok  ' } else { 'FAIL' }), $want, ($a -join ' ').Replace($h, '<h>'), $(if ($label) { "  [$label]" }), $(if (-not $ok) { "  -> $got : $(($out | Select-Object -Last 1))" })
@@ -99,6 +105,10 @@ foreach ($a in @(
 
 "== refused: install, push and pull sources =="
 Test-Case deny @('install', $old)
+Test-Case deny @('install', $orig) @{} 'original S1 APK is not in this session'
+Set-Fixture { param($s) $s.apks.tampered = [ordered]@{ variant = 'release'; file = 'artifacts/apk/pte-harness-release-2bbc4a321097.apk'; sha256 = (Get-FileHash $orig).Hash.ToLower(); size = 1 } }
+Test-Case deny @('install', $orig) @{} 'in the session state, but not approved in the registry'
+Set-Fixture { param($s) $s.apks.Remove('tampered') }
 Test-Case deny @('install', '-d', $rel)
 Test-Case deny @('push', $rel, "/data/local/tmp/pte-$sid.apk") @{} 'APK is not a registered push source'
 Test-Case deny @('push', (Join-Path $h 'package.json'), "/data/local/tmp/pte-$sid.json") @{} 'unregistered source'
@@ -112,6 +122,22 @@ Test-Case deny @('reverse', '--remove-all')
 Test-Case deny @('reverse', 'tcp:8081', 'tcp:8081')
 Test-Case deny @('reverse', '--remove', 'tcp:8090') @{} 'no confirmed mapping'
 Test-Case deny @('reverse', 'tcp:8090', 'tcp:8090') @{ reverse = '0;POLICYTEST tcp:8090 tcp:8090' } 'mapping exists, not ours'
+
+"== server identity, closed sessions, evidence is never overwritten =="
+Test-Case server @('shell', 'getprop') @{ server = '2' } 'another adb server process'
+Test-Case closed @('shell', 'getprop') @{} 'closed session' $closed
+Set-Content -LiteralPath (Join-Path $sessArt 'exists.png') -Value 'x'
+Test-Case deny @('--pte-out', (Join-Path $sessArt 'exists.png'), 'exec-out', 'screencap', '-p') @{} 'output exists'
+Test-Case deny @('--pte-out', (Join-Path $closedDirs[0] 'evidence\new.png'), 'exec-out', 'screencap', '-p') @{} 'output in another session'
+Test-Case deny @('--pte-log', (Join-Path $h 'artifacts\reports\x.txt'), 'shell', 'getprop') @{} 'output outside the session'
+function Test-Refused([string]$label, [int]$code, [scriptblock]$run) {
+  $script:count++; $o = & $run 2>&1; $c = $LASTEXITCODE
+  $ok = $c -eq $code -and ("$o" -match 'closed evidence|finished evidence'); if (-not $ok) { $script:fail++ }
+  "{0} refused     {1}{2}" -f $(if ($ok) { 'ok  ' } else { 'FAIL' }), $label, $(if (-not $ok) { "  -> exit $c : $o" })
+}
+Test-Refused 'note on a closed session' 1 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') note -Session $closed -Notes x }
+Test-Refused 'preflight on a closed session' 1 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-preflight.ps1') -Session $closed -OwnerConfirmed -List }
+Test-Refused 'recovery of a closed session' 96 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-recover.ps1') -Session $closed }
 
 "== foreground check before input =="
 Test-Case not-front @('shell', 'input', 'tap', '540', '1200') @{ focus = $otherFocus } 'notification shade in front'
@@ -191,6 +217,9 @@ $env:PTE_ADB_SAFE_FAKE_reverse = '0;POLICYTEST tcp:8090 tcp:8090'
 Clear-Fakes
 Assert-State 'recovery: locale reconciled once the query works' 'app-locale|ar-EG' 'applied'
 
+$count++
+$same = $closedBefore -and $closedBefore -eq (Get-ClosedHash); if (-not $same) { $fail++ }
+"{0} unchanged   files of closed session {1}" -f $(if ($same) { 'ok  ' } else { 'FAIL' }), $closed
 Remove-Item Env:PTE_ADB_SAFE_POLICY_TEST, Env:PTE_S1_ROOT
 Remove-Item -LiteralPath $root -Recurse -Force
 Remove-Item -LiteralPath $sessArt -Recurse -Force
