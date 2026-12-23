@@ -22,7 +22,8 @@
     "harness/android-expo/scripts/gradle"
   ],
   "closedSessions": [
-    "s1-20261219T0230Z-a4dd"
+    "s1-20261219T0230Z-a4dd",
+    "s1-20261223T2050Z-686c"
   ],
   "installedReplacement": {
     "note": "The only case in which a harness that this session did not install may be replaced: the exact build that S1 left on the phone. In place (install -r) only, after its data was copied and verified. Everything else on the phone stays refused.",

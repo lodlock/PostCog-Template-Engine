@@ -151,6 +151,10 @@ Test-Refused 'recovery of a closed session' 96 { pwsh -NoProfile -File (Join-Pat
 Test-Case not-front @('shell', 'input', 'tap', '540', '1200') @{ focus = $otherFocus } 'notification shade in front'
 Test-Case not-front @('shell', 'input', 'keyevent', '4') @{ focus = '0;  mCurrentFocus=Window{1 u0 com.lodnarb.app/com.lodnarb.app.MainActivity}' } 'another app in front'
 Test-Case not-front @('shell', 'input', 'swipe', '1', '2', '3', '4') @{ focus = $dialogFocus } 'system dialog'
+$harnessFocus = '0;  mCurrentFocus=Window{1 u0 com.postcog.pte.harness/com.postcog.pte.harness.MainActivity}'
+Test-Case not-front @('shell', 'input', 'tap', '180', '253') @{ focus = "$harnessFocus|  Window #7 Window{d6 u0 NotificationShade}:|    isVisible=true|  Window #8 Window{f4 u0 StatusBar}:|    isVisible=true" } 'pop-up notification over the focused harness'
+Test-Case allow @('shell', 'input', 'tap', '180', '253') @{ focus = "$harnessFocus|  Window #7 Window{d6 u0 NotificationShade}:|    isVisible=false|  Window #8 Window{f4 u0 StatusBar}:|    isVisible=true" } 'no notification'
+Test-Case query-fail @('shell', 'input', 'tap', '180', '253') @{ focus = $harnessFocus } 'notification state unknown'
 Test-Case allow @('shell', 'input', 'motionevent', 'CANCEL', '540', '1200') @{ focus = $otherFocus } 'cancel needs no focus'
 
 "== failed or unrecognised internal queries stop the command (never read as absent/free) =="

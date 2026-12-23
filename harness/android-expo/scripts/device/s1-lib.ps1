@@ -129,7 +129,7 @@ function Invoke-S1Query($Ctx, [string]$Key, [string[]]$AdbArgs) {
 $script:S1FakeDefaults = @{
   exists = '1;ls: x: No such file or directory'; sandbox = '1;ls: x: No such file or directory'
   pkg = '0;'; reverse = '0;'; locale = '0;Locales for com.postcog.pte.harness for user 0 are []'
-  focus = '0;  mCurrentFocus=Window{1a2b u0 com.postcog.pte.harness/com.postcog.pte.harness.MainActivity}'
+  focus = '0;  mCurrentFocus=Window{1a2b u0 com.postcog.pte.harness/com.postcog.pte.harness.MainActivity}|  Window #7 Window{d6 u0 NotificationShade}:|    mHasSurface=false isReadyForDisplay()=false|    isVisible=false|  Window #8 Window{f4 u0 StatusBar}:|    isVisible=true'
   pkgdump = '0;  Package [com.postcog.pte.harness] (1a2b3c):|    versionCode=1 minSdk=27 targetSdk=36|    versionName=0.1.0|    signatures=PackageSignatures{9c1f version:2, signatures:[51ed3f60], past signatures:[]}'
   datals = '0;'; datasha = '0;'
   apkpath = '0;package:/data/app/~~x/com.postcog.pte.harness-y/base.apk'; apksha = '0;0000 /data/app/x/base.apk'
@@ -206,12 +206,22 @@ function Get-S1AppLocales($Ctx) {
   $Matches[1]
 }
 # The focused window, from dumpsys window. Returns @{ ok; line } where ok means the harness has focus.
+# Input may be sent only if the harness has focus AND nothing of the notification shade is on screen.
+# A pop-up (heads-up) notification lies above the harness without taking focus, so a tap near the top
+# would open that notification's app.
 function Get-S1Focus($Ctx) {
   $q = Invoke-S1Query $Ctx 'focus' @('shell', 'dumpsys', 'window')
   $line = @($q.out | Where-Object { $_ -match '^\s*mCurrentFocus=' })
   if ($q.code -ne 0 -or $line.Count -lt 1) { throw "S1QUERY: dumpsys window failed or has no mCurrentFocus (exit $($q.code))" }
   $l = $line[0].Trim()
-  @{ ok = ($l -match "^mCurrentFocus=Window\{\S+ u\d+ $([regex]::Escape($S1Package))/[\w.]+\}$"); line = $l }
+  if ($l -notmatch "^mCurrentFocus=Window\{\S+ u\d+ $([regex]::Escape($S1Package))/[\w.]+\}$") { return @{ ok = $false; line = $l } }
+  $inShade = $false; $vis = @()
+  foreach ($o in $q.out) {
+    if ($o -match '^\s*Window #\d+ Window\{') { $inShade = $o -match '\bNotificationShade\}' }
+    elseif ($inShade -and $o -match '^\s*isVisible=(true|false)\s*$') { $vis += $Matches[1] }
+  }
+  if ($vis.Count -ne 1) { throw 'S1QUERY: dumpsys window does not say whether the notification shade is visible' }
+  @{ ok = ($vis[0] -eq 'false'); line = $(if ($vis[0] -eq 'false') { $l } else { 'a notification or the shade is on screen over the harness' }) }
 }
 function Find-S1MetroProcess([int]$Port) {
   @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object {
