@@ -66,6 +66,11 @@ Launch the interactive browser preview workbench (`examples/dev-preview`):
 npm run preview:dev
 ```
 
+## Development Workflow
+
+Development happens on `main`. Branches and worktrees need the owner's explicit approval; see
+[AGENTS.md](AGENTS.md) for the rules, isolated commands and approval gates.
+
 ## Minimal Usage
 
 ### Standalone Application
@@ -114,4 +119,5 @@ const hostContext = createHostedContext({
 - [Security & Privacy Model](docs/SECURITY_AND_PRIVACY.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture Decision Records](docs/ADR/0001-workspace-and-package-boundaries.md)
+- [Working Rules for Agents and Contributors](AGENTS.md)
 - [Agent Handoff](AGENT_HANDOFF.md)

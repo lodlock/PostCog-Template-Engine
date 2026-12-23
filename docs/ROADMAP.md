@@ -1,7 +1,8 @@
 # PTE Roadmap
 
-Direction set by the project owner on 2026-12-20. Nothing here is implemented or scheduled. Each
-item needs its own approved milestone and ADR.
+Direction set by the project owner on 2026-12-20 and extended on 2026-12-23 after an independent
+architectural review. Nothing here is implemented or scheduled. Each item needs its own approved
+milestone and ADR. Approved milestones are developed on `main` (see [AGENTS.md](../AGENTS.md)).
 
 ## Goal
 
@@ -86,3 +87,51 @@ decides whether the action runs.
 
 Decide first: whether a missing extension on a `required` node should block the screen, as an
 unknown built-in type does today. That changes behaviour for existing definitions, so it needs an ADR.
+
+## Architecture requirements added on 2026-12-23
+
+These refine E1 to E8, O1 and O2. Where they differ from the recommendation above, they take precedence.
+
+### Extension contracts
+
+- Keep three things distinct: a visual style variant, a functional subtype, and an entirely new
+  component type.
+- Extensions are described by namespaced, versioned manifests with platform-independent contracts.
+- Component registration, schema validation and extension availability reporting become one contract
+  (PTE-F9).
+- Inheritance is bounded and cycle-checked, and never weakens the parent's safety contract.
+- A required component that is unavailable prevents the affected screen's actions. It never just
+  disappears. This settles the direction of the "Decide first" question above; the ADR is still needed,
+  because behaviour changes for existing definitions.
+- A missing subtype renderer does not fall back to its base type unless the manifest declares that safe.
+- Extension versions and PTE schema versions are separate compatibility dimensions.
+- Documentation must say that trusted third-party renderer code is not sandboxed. PTE validates only its
+  declarative inputs.
+
+### Programmatic use and theme
+
+- Props-only primitives that work on their own, with a `PteThemeProvider` / `usePteTheme` API.
+- Backward-compatible overlay tokens, including `scrim`, `info`, `infoSurface` and `overlaySurface`.
+
+### Overlays
+
+- A host-level overlay controller and presentation host, outside the scrolling module content.
+- Confirmation moves onto it first, as the proof (PTE-F5, PTE-F6, PTE-F7).
+- A presentation result is not an authorization. Core still authorizes the action.
+- Required behaviour:
+  - profile-scoped cancellation and rejection of stale results;
+  - bounded stacking;
+  - focus restoration, keyboard handling and accessibility;
+  - dismissal by the host for recovery.
+- Native `Modal` or a root-level `View` is decided by physical validation, not in advance.
+- First set: confirmation, alert, selection, progress, form and sheet.
+- Explicit later requirements: full-screen modals, anchored popovers, notifications and toast queues.
+
+### Platforms
+
+- Contracts stay platform-independent, for eventual web and Jetpack Compose renderers.
+
+## Smaller open findings
+
+PTE-F2 to PTE-F9 and the H-6 documentation gap are tracked in
+[audit/REMEDIATION_STATUS.md](audit/REMEDIATION_STATUS.md). They are not scheduled.
