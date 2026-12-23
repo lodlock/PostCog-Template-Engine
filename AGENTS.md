@@ -63,12 +63,23 @@ Each of these needs separate, explicit approval:
 - any adb command, device access, APK installation, or Metro for device testing;
 - a new implementation milestone, including any roadmap item.
 
+Before a device session, run both offline tests. Neither touches a device or starts adb:
+
+```powershell
+pwsh -NoProfile -File harness/android-expo/scripts/device/test-s1-provenance.ps1
+pwsh -NoProfile -File harness/android-expo/scripts/device/test-adb-safe-policy.ps1
+```
+
+Only APKs that `harness/android-expo/scripts/device/approved-builds.json` marks as approved may be installed.
+Approving a build, or changing which one is current, needs the owner's explicit authorization.
+
 Device commands go only through `harness/android-expo/scripts/device/adb-safe.ps1`. Never start, stop or
 restart the adb server.
 
 ## Evidence
 
 - Never modify recorded evidence, and never rewrite historical paths to look like current ones.
-- Ignored artifacts are not protected by Git. Before removing any checkout, verify it against
+- The preserved artifacts are the only copies, and Git does not protect them. Never run `git clean -x` here.
+  Before removing any checkout, verify it against
   [docs/stage3/PRESERVED_ARTIFACTS.md](docs/stage3/PRESERVED_ARTIFACTS.md).
 - Report what was not run or not verified. A test on the shim is not evidence of device behaviour.
