@@ -21,7 +21,35 @@
     "harness/android-expo/vendor",
     "harness/android-expo/scripts/gradle"
   ],
-  "closedSessions": ["s1-20261219T0230Z-a4dd"],
+  "closedSessions": [
+    "s1-20261219T0230Z-a4dd"
+  ],
+  "installedReplacement": {
+    "note": "The only case in which a harness that this session did not install may be replaced: the exact build that S1 left on the phone. In place (install -r) only, after its data was copied and verified. Everything else on the phone stays refused.",
+    "authorization": {
+      "by": "owner",
+      "date": "2026-12-23",
+      "scope": "rule only; contacting the phone and installing still need separate approval"
+    },
+    "installed": {
+      "package": "com.postcog.pte.harness",
+      "build": "s1-2bbc4a321097",
+      "variant": "debug",
+      "sha256": "a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77",
+      "versionCode": "1",
+      "versionName": "0.1.0",
+      "signerCertSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+      "signerCertHashCode": "51ed3f60",
+      "recordedBy": "session s1-20261219T0230Z-a4dd, modification m003"
+    },
+    "target": {
+      "build": "s1r-471cbe28be19",
+      "variants": [
+        "release",
+        "debug"
+      ]
+    }
+  },
   "builds": [
     {
       "id": "s1r-471cbe28be19",
@@ -33,25 +61,40 @@
         "file": "artifacts/reports/apk-verification.json",
         "sha256": "7a084146038aae9f2464b69262d10a6e8867879054e51908ead0160eb0e630d6"
       },
-      "authorization": {
-        "by": "owner",
-        "date": "2026-12-23",
-        "scope": "release APK selected for the S1 follow-up; the follow-up itself still needs approval"
-      },
       "apks": {
         "release": {
           "approved": true,
+          "authorization": {
+            "by": "owner",
+            "date": "2026-12-23",
+            "scope": "default APK for the S1 follow-up"
+          },
           "file": "artifacts/apk/pte-harness-release-471cbe28be19.apk",
           "sha256": "980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7",
-          "size": 22890024
+          "size": 22890024,
+          "javascript": "embedded",
+          "bundleSha256": "57d87398604c7bf2eb52cbbc3f6cbefd7453dab65a7bc7539a835de6576c94b4"
         },
         "debug": {
-          "approved": false,
-          "note": "Byte-identical to the S1 debug APK. Not selected by the owner for the follow-up.",
+          "approved": true,
+          "authorization": {
+            "by": "owner",
+            "date": "2026-12-23",
+            "scope": "only S1 follow-up tests that need debug functionality, Metro or run-as"
+          },
           "file": "artifacts/apk/pte-harness-debug-471cbe28be19.apk",
           "sha256": "a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77",
-          "size": 65557505
+          "size": 65557505,
+          "javascript": "metro",
+          "note": "Contains no PTE or harness JavaScript and is byte-identical to the S1 debug APK, so its hash proves nothing about the code under test. verify-debug-js.ps1 proves that separately; metro-start requires it."
         }
+      },
+      "packedArchives": {
+        "postcog-schemas-0.1.0-259707ef06da.tgz": "259707ef06da58eb12f02a293b5f9f28cab0f733c7386d07e0c1cf2d9ce4a180",
+        "postcog-core-0.1.0-732bb1057771.tgz": "732bb1057771ce62bbab04027372a958c5a0f900331f47b489090ee4cc6e4b6c",
+        "postcog-persistence-0.1.0-93f358059d68.tgz": "93f358059d6834b8df0e647eddbe00fb377b73ee9c1003985bb02d9577531795",
+        "postcog-components-react-native-0.1.0-5ce8a6804330.tgz": "5ce8a680433046b7e3cfa7147d0d1944743cee2fda4d8baf3cefec4212c1de12",
+        "postcog-renderer-react-native-0.1.0-3e2042217c44.tgz": "3e2042217c44046b269f68e5e04bec135a4d9fecf218b192bfa57c071dd74505"
       }
     },
     {

@@ -121,4 +121,4 @@ $st.status = if ($installed) { 'stopped-harness-preinstalled' } else { 'active' 
 Write-S1State $st
 Add-S1Op $Session @{ event = 'preflight'; device = $device; original = $original; metroPort = $port }
 $st | Select-Object -Property device, original, metroPortCandidate | ConvertTo-Json -Depth 4
-if ($installed) { Write-Error 'The harness package is already installed on the device. STOP: nothing replaced or cleared; ask the owner.' -ErrorAction Continue; exit 3 }
+if ($installed) { Write-Error 'The harness package is already installed on the device. STOP: nothing replaced or cleared. If the owner has approved it, s1-adopt.ps1 checks whether it is the exact recorded S1 build.' -ErrorAction Continue; exit 3 }

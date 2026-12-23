@@ -28,18 +28,20 @@ try {
   $first = New-Commit '.gitignore' 'h/art/'
   $build = New-Commit 'src/a.ts' 'one'
   $apk = Join-Path $har 'art\r.apk'; Set-Content $apk 'corrected'; $sha = Get-S1Sha $apk; "$sha  r.apk" | Set-Content "$apk.sha256"
+  $dapk = Join-Path $har 'art\d.apk'; Set-Content $dapk 'debug'; $dsha = Get-S1Sha $dapk; "$dsha  d.apk" | Set-Content "$dapk.sha256"
+  $auth = @{ by = 'owner'; date = '2026-01-01'; scope = 's' }
   $old = Join-Path $har 'art\o.apk'; Set-Content $old 'original'; $oldSha = Get-S1Sha $old
   $report = Join-Path $har 'art\report.json'
   function Write-Report([string]$commit, [bool]$dirty = $false) {
-    @{ provenance = @{ sourceCommit = $commit; workingTreeDirty = $dirty; packedFromCommit = 'p' }; apks = @{ release = @{ sha256 = $sha } }; problems = @() } | ConvertTo-Json -Depth 5 | Set-Content $report
+    @{ provenance = @{ sourceCommit = $commit; workingTreeDirty = $dirty; packedFromCommit = 'p' }; apks = @{ release = @{ sha256 = $sha; bundleSha256 = 'js' }; debug = @{ sha256 = $dsha } }; problems = @() } | ConvertTo-Json -Depth 5 | Set-Content $report
     Get-S1Sha $report
   }
   $reg = @{
     repository = @{ branch = 'main'; rootCommit = $first }; current = 'new'; apkInputs = @('src'); closedSessions = @()
     builds = @(
-      @{ id = 'new'; status = 'approved'; buildCommit = $build; packedFromCommit = 'p'; authorization = @{ by = 'owner'; date = '2026-01-01' }
+      @{ id = 'new'; status = 'approved'; buildCommit = $build; packedFromCommit = 'p'
         provenanceReport = @{ file = 'art/report.json'; sha256 = (Write-Report $build) }
-        apks = @{ release = @{ approved = $true; file = 'art/r.apk'; sha256 = $sha; size = (Get-Item $apk).Length }; debug = @{ approved = $false; file = 'art/d.apk'; sha256 = 'x'; size = 1 } } }
+        apks = @{ release = @{ approved = $true; authorization = $auth; javascript = 'embedded'; bundleSha256 = 'js'; file = 'art/r.apk'; sha256 = $sha; size = (Get-Item $apk).Length }; debug = @{ approved = $false; javascript = 'metro'; file = 'art/d.apk'; sha256 = $dsha; size = (Get-Item $dapk).Length } } }
       @{ id = 'old'; status = 'historical'; buildCommit = $build; apks = @{ release = @{ approved = $false; file = 'art/o.apk'; sha256 = $oldSha; size = 1 } } }
     )
   }
@@ -57,7 +59,11 @@ try {
   Check 'approved build resolves' 'ok' { $b = Resolve $reg; if (@($b.apks.Keys) -join ',' -ne 'release') { throw "apks $($b.apks.Keys)" }; if ($b.drift.Count) { throw 'drift' } }
   Check 'historical build' 'not approved' { Resolve $reg 'old' }
   Check 'unlisted new build' "owner's authorization" { Resolve $reg 'fresh' }
-  Check 'approved without authorization' 'no owner authorization' { $r = Copy-Registry; $r.builds[0].Remove('authorization'); Resolve $r }
+  Check 'approved without authorization' 'no owner authorization' { $r = Copy-Registry; $r.builds[0].apks.release.Remove('authorization'); Resolve $r }
+  Check 'debug approved separately' 'ok' { $r = Copy-Registry; $r.builds[0].apks.debug.approved = $true; $r.builds[0].apks.debug.authorization = $auth; $b = Resolve $r; if (@($b.apks.Keys) -join ',' -ne 'release,debug' -or $b.apks.debug.javascript -ne 'metro' -or $b.apks.release.javascript -ne 'embedded') { throw 'configurations' } }
+  Check 'debug approved without its own authorization' 'debug APK .* no owner authorization' { $r = Copy-Registry; $r.builds[0].apks.debug.approved = $true; Resolve $r }
+  Check 'debug claiming embedded JavaScript' 'where the debug APK gets' { $r = Copy-Registry; $r.builds[0].apks.debug.approved = $true; $r.builds[0].apks.debug.authorization = $auth; $r.builds[0].apks.debug.javascript = 'embedded'; Resolve $r }
+  Check 'another embedded bundle' 'another embedded JavaScript' { $r = Copy-Registry; $r.builds[0].apks.release.bundleSha256 = 'x'; Resolve $r }
   Check 'no approved APK in the build' 'no approved APK' { $r = Copy-Registry; $r.builds[0].apks.release.approved = $false; Resolve $r }
   Check 'unknown build commit' 'does not exist' { $r = Copy-Registry; $r.builds[0].buildCommit = 'b' * 64; Resolve $r }
   Check 'report names another build commit' 'report records build commit' { $r = Copy-Registry; $r.builds[0].buildCommit = $first; Resolve $r }
@@ -68,7 +74,7 @@ try {
   Check 'original APK under the corrected name' 'APK mismatch' { Resolve $reg }
   Set-Content $apk 'corrected'
   Check 'install check: approved hash' 'ok' { if (-not (Test-S1ApkApproved $reg 'new' $sha)) { throw 'refused' } }
-  Check 'install check: original, no build, unapproved variant' 'ok' { if ((Test-S1ApkApproved $reg 'new' $oldSha) -or (Test-S1ApkApproved $reg 'old' $oldSha) -or (Test-S1ApkApproved $reg '' $sha) -or (Test-S1ApkApproved $reg 'new' 'x')) { throw 'accepted' } }
+  Check 'install check: original, no build, unapproved variant' 'ok' { if ((Test-S1ApkApproved $reg 'new' $oldSha) -or (Test-S1ApkApproved $reg 'old' $oldSha) -or (Test-S1ApkApproved $reg '' $sha) -or (Test-S1ApkApproved $reg 'new' $dsha)) { throw 'accepted' } }
 
   '== source comparison =='
   New-Commit 'docs/x.md' 'text' | Out-Null
@@ -92,7 +98,22 @@ try {
   $real = Read-S1Registry
   Check 'canonical checkout' 'ok' { $script:rr = Assert-S1Repository $S1Worktree $real }
   Check 'approved build verifies' 'ok' { $script:rb = Resolve-S1Build $S1Worktree $S1Harness $real '' (git -C $S1Worktree rev-parse HEAD).Trim() }
-  Check 'approved APK is the corrected release' 'ok' { if ($rb.apks.release.sha256 -ne '980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7' -or $rb.apks.Count -ne 1) { throw 'wrong APK' } }
+  Check 'release configuration: corrected APK, embedded JavaScript' 'ok' { if ($rb.apks.release.sha256 -ne '980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7' -or $rb.apks.release.javascript -ne 'embedded') { throw 'wrong' } }
+  Check 'debug configuration: approved APK, JavaScript from Metro' 'ok' { if ($rb.apks.debug.sha256 -ne 'a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77' -or $rb.apks.debug.javascript -ne 'metro' -or $rb.apks.Count -ne 2) { throw 'wrong' } }
+  Check 'original release is not approved under any build' 'ok' { foreach ($b in $real.builds) { if (Test-S1ApkApproved $real $b.id '3e8b1d10eb4bea076a312a03185ea5a4197be60067af4f999e9e9f88fd247dd8') { throw $b.id } } }
+  Check 'PTE archives are those of the build' 'ok' { Assert-S1PackedArchives $S1Harness $real $real.current }
+  Check 'a different archive hash is refused' 'not a PTE archive' { $r = Read-S1Registry; $k = @($r.builds[0].packedArchives.Keys)[0]; $r.builds[0].packedArchives[$k] = 'd' * 64; Assert-S1PackedArchives $S1Harness $r $r.current }
+  Check 'follow-up checklist: every item and every blocked or failed S1 test is still listed' 'ok' {
+    $src = Get-Content (Join-Path $PSScriptRoot 's1-session.ps1') -Raw
+    $have = @([regex]::Matches($src, '(?m)^  ([A-Z]{1,2}\d{1,2}) = ''') | ForEach-Object { $_.Groups[1].Value })
+    $md = Get-Content (Join-Path $S1Worktree 'docs\stage3\s1\S1_REMEDIATION_REPORT.md') -Raw
+    $rows = [regex]::Match($md, '(?s)## Physical checklist(.*?)\n## ').Groups[1].Value
+    $need = @([regex]::Matches($rows, '(?m)^\| ([^|]+) \|') | ForEach-Object { $_.Groups[1].Value -split ', ' } | Where-Object { $_ -notin 'Test', '---' } | ForEach-Object { switch ($_) { 'Keyboard' { 'R2' } 'Layout' { 'R1' } default { $_ } } })
+    $old = Get-Content (Join-Path $S1Worktree "docs\stage3\s1\sessions\$($real.closedSessions[0])\state.json") -Raw | ConvertFrom-Json -AsHashtable
+    $blocked = @($old.tests.GetEnumerator() | Where-Object { $_.Value.status -in 'blocked', 'failed', 'fail' } | ForEach-Object Key)
+    $lost = @(@($need) + $blocked + @(1..9 | ForEach-Object { "P0$_" }) | Where-Object { $_ -notin $have })
+    if ($need.Count -lt 17 -or $blocked.Count -ne 16 -or $lost.Count) { throw "checklist $($need.Count), blocked $($blocked.Count), missing: $($lost -join ', ')" }
+  }
   Check 'source at this checkout matches the build commit' 'ok' { if ($rb.drift.Count) { throw ($rb.drift -join ', ') } }
   Check 'original S1 build is refused' 'not approved' { Resolve-S1Build $S1Worktree $S1Harness $real 's1-2bbc4a321097' (git -C $S1Worktree rev-parse HEAD).Trim() }
 } finally {

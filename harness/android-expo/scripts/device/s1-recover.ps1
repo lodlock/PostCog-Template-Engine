@@ -28,6 +28,8 @@ try { $ctx = New-S1Context $Session } catch { "STOP: $($_.Exception.Message). No
 "`nReconciliation of interrupted operations:"
 $res = @(Resolve-S1Pending $ctx)
 if ($res.Count) { $res | ForEach-Object { " - $_" } } else { ' - none pending' }
+# As in adb-safe: a confirmed install makes the harness session-owned.
+if (@($ctx.st.modifications | Where-Object { $_.kind -eq 'install' -and $_.state -eq 'applied' }).Count) { $ctx.st.flags.harnessInstalledBySession = $true }
 Write-S1State $ctx.st
 Add-S1Op $Session @{ event = 'recover-reconcile'; results = $res; apply = [bool]$Apply }
 $st = $ctx.st

@@ -40,6 +40,8 @@ function Assert-S1RegistryCommitted([string]$Root, [string]$Path = $S1RegistryPa
   if ($LASTEXITCODE -ne 0) { throw 'PROVENANCE: approved-builds.json has uncommitted changes' }
 }
 
+function Test-S1Authorized($Entry) { [bool]($Entry.authorization -and $Entry.authorization.by -eq 'owner' -and $Entry.authorization.date) }
+
 # Files that go into an APK and differ from its build commit: committed, uncommitted or untracked.
 function Get-S1SourceDrift([string]$Root, $Registry, [string]$BuildCommit) {
   $spec = @($Registry.apkInputs)
@@ -55,7 +57,6 @@ function Resolve-S1Build([string]$Root, [string]$Harness, $Registry, [string]$Bu
   if ($b.Count -ne 1) { throw "PROVENANCE: build '$BuildId' is not in approved-builds.json; a new build needs the owner's authorization" }
   $b = $b[0]
   if ($b.status -ne 'approved') { throw "PROVENANCE: build '$BuildId' has status '$($b.status)', not approved" }
-  if (-not $b.authorization -or $b.authorization.by -ne 'owner' -or -not $b.authorization.date) { throw "PROVENANCE: build '$BuildId' has no owner authorization" }
   if ($b.buildCommit -notmatch '^[0-9a-f]{64}$') { throw "PROVENANCE: build '$BuildId' has no full build commit" }
   git -C $Root cat-file -e "$($b.buildCommit)^{commit}" 2>$null
   if ($LASTEXITCODE -ne 0) { throw "PROVENANCE: build commit $($b.buildCommit) does not exist here" }
@@ -75,13 +76,16 @@ function Resolve-S1Build([string]$Root, [string]$Harness, $Registry, [string]$Bu
   foreach ($v in 'release', 'debug') {
     $e = $b.apks[$v]
     if (-not $e -or $e.approved -ne $true) { continue }
+    if (-not (Test-S1Authorized $e)) { throw "PROVENANCE: the $v APK of build '$BuildId' has no owner authorization" }
+    if ($e.javascript -ne $(if ($v -eq 'release') { 'embedded' } else { 'metro' })) { throw "PROVENANCE: the registry does not say where the $v APK gets its JavaScript" }
+    if ($v -eq 'release' -and $rep.apks.release.bundleSha256 -ne $e.bundleSha256) { throw 'PROVENANCE: the report records another embedded JavaScript bundle' }
     $f = Join-Path $Harness $e.file
     if (-not (Test-Path -LiteralPath $f)) { throw "PROVENANCE: $v APK is missing: $($e.file)" }
     $h = Get-S1Sha $f; $len = (Get-Item -LiteralPath $f).Length
     $side = ((Get-Content -LiteralPath "$f.sha256" -Raw).Trim() -split '\s+')[0].ToLower()
     if ($h -ne $e.sha256 -or $side -ne $e.sha256 -or $len -ne $e.size) { throw "PROVENANCE: $v APK mismatch: sha256 $h (.sha256 file $side), size $len" }
     if ($rep.apks[$v].sha256 -ne $h) { throw "PROVENANCE: the report records another $v APK ($($rep.apks[$v].sha256))" }
-    $apks[$v] = [ordered]@{ variant = $v; file = $e.file; sha256 = $h; size = $len; verifiedAt = (Get-Date).ToUniversalTime().ToString('o') }
+    $apks[$v] = [ordered]@{ variant = $v; file = $e.file; sha256 = $h; size = $len; javascript = $e.javascript; scope = $e.authorization.scope; verifiedAt = (Get-Date).ToUniversalTime().ToString('o') }
   }
   if (-not $apks.Count) { throw "PROVENANCE: build '$BuildId' has no approved APK" }
   @{ id = $b.id; buildCommit = $b.buildCommit; apks = $apks; drift = @(Get-S1SourceDrift $Root $Registry $b.buildCommit) }
@@ -90,7 +94,38 @@ function Resolve-S1Build([string]$Root, [string]$Harness, $Registry, [string]$Bu
 # Second check at install time, independent of the session's own state file.
 function Test-S1ApkApproved($Registry, [string]$BuildId, [string]$Sha) {
   $b = @($Registry.builds | Where-Object { $BuildId -and $_.id -eq $BuildId -and $_.status -eq 'approved' })
-  $b.Count -eq 1 -and @($b[0].apks.Values | Where-Object { $_.approved -eq $true -and $_.sha256 -eq $Sha }).Count -eq 1
+  $b.Count -eq 1 -and @($b[0].apks.Values | Where-Object { $_.approved -eq $true -and (Test-S1Authorized $_) -and $_.sha256 -eq $Sha }).Count -eq 1
+}
+
+# The packed PTE archives in the vendor folder must be exactly the ones the approved build used.
+function Assert-S1PackedArchives([string]$Harness, $Registry, [string]$BuildId) {
+  $want = @($Registry.builds | Where-Object { $_.id -eq $BuildId })[0].packedArchives
+  $man = Get-Content -LiteralPath (Join-Path $Harness 'vendor\pte\manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+  if (-not $want -or @($man.packages).Count -ne $want.Count) { throw 'PROVENANCE: the vendor manifest does not list the approved PTE packages' }
+  foreach ($p in $man.packages) {
+    if ($want[$p.file] -ne $p.sha256) { throw "PROVENANCE: $($p.file) is not a PTE archive of build $BuildId" }
+    $f = Join-Path $Harness "vendor\pte\$($p.file)"
+    if (-not (Test-Path -LiteralPath $f) -or (Get-S1Sha $f) -ne $p.sha256) { throw "PROVENANCE: archive $($p.file) is missing or changed" }
+  }
+}
+
+# Narrow exception to "never replace a harness this session did not install". Returns the reasons
+# why it does NOT apply; an empty list means it applies. $Identity comes from Get-S1InstalledIdentity.
+function Get-S1ReplacementProblems($Registry, $Identity, [string]$TargetBuild, [string]$TargetSha) {
+  $r = $Registry.installedReplacement
+  if (-not $r) { return @('no replacement rule in approved-builds.json') }
+  $why = @()
+  if (-not (Test-S1Authorized $r)) { $why += 'the replacement rule has no owner authorization' }
+  if ($r.installed.package -ne 'com.postcog.pte.harness') { $why += 'the rule names another package' }
+  $src = @($Registry.builds | Where-Object { $_.id -eq $r.installed.build })
+  if ($src.Count -ne 1 -or $src[0].apks[$r.installed.variant].sha256 -ne $r.installed.sha256) { $why += 'the rule does not match a known build' }
+  foreach ($k in 'package', 'sha256', 'versionCode', 'versionName', 'signerCertHashCode') {
+    if (-not $r.installed[$k] -or "$($Identity[$k])" -cne "$($r.installed[$k])") { $why += "installed $k is '$($Identity[$k])', expected '$($r.installed[$k])'" }
+  }
+  $t = @($Registry.builds | Where-Object { $_.id -eq $TargetBuild })
+  $okTarget = $TargetBuild -eq $r.target.build -and $t.Count -eq 1 -and @($r.target.variants | Where-Object { $t[0].apks[$_].sha256 -eq $TargetSha }).Count -eq 1
+  if (-not $okTarget -or -not (Test-S1ApkApproved $Registry $TargetBuild $TargetSha)) { $why += "the new APK $TargetSha is not a target of the rule" }
+  $why
 }
 
 # Finished sessions are evidence. Nothing may write to their journal or local folder again.

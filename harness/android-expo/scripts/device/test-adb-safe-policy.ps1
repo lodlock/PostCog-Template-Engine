@@ -13,6 +13,7 @@ $sid = (& pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') init 
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 $pkg = 'com.postcog.pte.harness'
 $rel = Join-Path $h 'artifacts\apk\pte-harness-release-471cbe28be19.apk'   # approved
+$dbg = Join-Path $h 'artifacts\apk\pte-harness-debug-471cbe28be19.apk'      # approved
 $orig = Join-Path $h 'artifacts\apk\pte-harness-release-2bbc4a321097.apk'  # original S1 build
 $old = Join-Path $h 'artifacts\apk\pte-harness-release-9e1667eca699.apk'
 $sessArt = Join-Path $h "artifacts\s1-sessions\$sid"
@@ -70,6 +71,7 @@ Test-Case allow @('shell', 'sha256sum', $owned)
 Test-Case allow @('shell', 'rm', $owned)
 Test-Case allow @('shell', 'screenrecord', '--time-limit', '30', "/sdcard/Download/pte-$sid-sl02.mp4")
 Test-Case allow @('install', $rel)
+Test-Case allow @('install', $dbg)
 Test-Case allow @('push', $export, "/data/local/tmp/pte-transfer-$sid-2.db")
 Test-Case allow @('pull', $owned, (Join-Path $sessArt 'pulled.db'))
 Test-Case allow @('reverse', '--list')
@@ -135,6 +137,12 @@ function Test-Refused([string]$label, [int]$code, [scriptblock]$run) {
   $ok = $c -eq $code -and ("$o" -match 'closed evidence|finished evidence'); if (-not $ok) { $script:fail++ }
   "{0} refused     {1}{2}" -f $(if ($ok) { 'ok  ' } else { 'FAIL' }), $label, $(if (-not $ok) { "  -> exit $c : $o" })
 }
+$count++; $o = pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') flag -Session $sid -Name harnessInstalledBySession -Value true 2>&1
+$ok = $LASTEXITCODE -ne 0 -and "$o" -match 'recorded by preflight'; if (-not $ok) { $fail++ }; "{0} refused     install flags cannot be set by hand" -f $(if ($ok) { 'ok  ' } else { 'FAIL' })
+$count++; $o = pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') test -Session $sid -Id F01 -Status pass 2>&1
+$ok = $LASTEXITCODE -ne 0 -and "$o" -match 'needs -Config'; if (-not $ok) { $fail++ }; "{0} refused     a result without its configuration" -f $(if ($ok) { 'ok  ' } else { 'FAIL' })
+pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') test -Session $sid -Id F01 -Status pass -Config debug
+$count++; $ok = (Read-S1State $sid).tests.F01.config -eq 'debug a2d847a114e3'; if (-not $ok) { $fail++ }; "{0} recorded    result names its configuration and APK" -f $(if ($ok) { 'ok  ' } else { 'FAIL' })
 Test-Refused 'note on a closed session' 1 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') note -Session $closed -Notes x }
 Test-Refused 'preflight on a closed session' 1 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-preflight.ps1') -Session $closed -OwnerConfirmed -List }
 Test-Refused 'recovery of a closed session' 96 { pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-recover.ps1') -Session $closed }

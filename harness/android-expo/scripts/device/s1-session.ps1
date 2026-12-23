@@ -1,6 +1,6 @@
 # Stage 3C S1 session journal commands. Run from any shell:
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 init [-Build <id>] [-AcceptSourceDrift]
-#   pwsh -NoProfile -File scripts/device/s1-session.ps1 test   -Session <S> -Id SL02 -Status pass -Notes "..." [-Evidence a,b]
+#   pwsh -NoProfile -File scripts/device/s1-session.ps1 test   -Session <S> -Id SL02 -Status pass -Config release -Notes "..." [-Evidence a,b]
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 note   -Session <S> -Notes "..."
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 flag   -Session <S> -Name <flag> -Value <true|false|text>
 #   pwsh -NoProfile -File scripts/device/s1-session.ps1 local-file -Session <S> -Path <file> -Notes "..."
@@ -24,7 +24,8 @@ param(
   [int]$Port,
   [string[]]$Items,
   [string]$Build,
-  [switch]$AcceptSourceDrift
+  [switch]$AcceptSourceDrift,
+  [ValidateSet('release', 'debug')][string]$Config
 )
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 
@@ -74,6 +75,8 @@ $S1Tests = [ordered]@{
   P07 = 'Persistence: profile isolation'
   P08 = 'Persistence: export/import round trip between profiles'
   P09 = 'Persistence: fresh-install transfer round trip (verified copy, pm clear harness only, restore, import)'
+  R2 = 'Correction R2: focused field stays visible above the keyboard, also after rotation (Standalone, Hosted, Narrow, Checks)'
+  R1 = 'Correction R1: button rows are compact and the module fills the rest'
 }
 
 switch ($Command) {
@@ -131,7 +134,7 @@ switch ($Command) {
       tests = [ordered]@{}
       remaining = @('Owner confirms the phone is available and no other development session needs it', 'Device preflight (s1-preflight.ps1)', 'Release APK tests F01-F03', 'Functional F10-F71', 'Slider SL01-SL13', 'Persistence P01-P09', 'End-of-session restoration and verification', 'S1 report')
     }
-    foreach ($t in $S1Tests.Keys) { $state.tests[$t] = [ordered]@{ title = $S1Tests[$t]; status = 'not-executed'; at = $null; notes = ''; evidence = @() } }
+    foreach ($t in $S1Tests.Keys) { $state.tests[$t] = [ordered]@{ title = $S1Tests[$t]; status = 'not-executed'; config = $null; at = $null; notes = ''; evidence = @() } }
     New-Item -ItemType File -Path (Join-Path $dir 'operations.jsonl') | Out-Null
     Write-S1State $state
     Add-S1Op $sid @{ event = 'init'; commit = $head; buildId = $bld.id; buildCommit = $bld.buildCommit; sourceDrift = @($bld.drift); apks = $apks; adb = $adb }
@@ -140,17 +143,22 @@ switch ($Command) {
   'test' {
     $st = Read-S1State $Session
     if (-not $st.tests.Contains($Id)) { throw "unknown test id $Id" }
+    if ($Status -in 'pass', 'fail') {
+      if (-not $Config) { throw 'a pass or fail needs -Config release or -Config debug: which build was tested' }
+      if (-not $st.apks.Contains($Config)) { throw "$Config is not an approved APK of this session" }
+      $st.tests[$Id].config = "$Config $($st.apks[$Config].sha256.Substring(0, 12))"
+    }
     $st.tests[$Id].status = $Status; $st.tests[$Id].at = (Get-Date).ToUniversalTime().ToString('o')
     if ($Notes) { $st.tests[$Id].notes = $Notes }
     if ($Evidence) { $st.tests[$Id].evidence = @($Evidence) }
     Write-S1State $st
-    Add-S1Op $Session @{ event = 'test'; id = $Id; status = $Status; notes = $Notes; evidence = $Evidence }
+    Add-S1Op $Session @{ event = 'test'; id = $Id; status = $Status; config = $st.tests[$Id].config; notes = $Notes; evidence = $Evidence }
   }
   'note' { Add-S1Op $Session @{ event = 'note'; notes = $Notes }; Write-S1State (Read-S1State $Session) }
   'flag' {
     $st = Read-S1State $Session
     $val = switch ($Value) { 'true' { $true } 'false' { $false } default { $Value } }
-    if ($Name -eq 'harnessInstalledBefore' -and $null -ne $st.flags.harnessInstalledBefore) { throw 'harnessInstalledBefore is recorded once, by preflight' }
+    if ($Name -like 'harnessInstalled*') { throw "$Name is recorded by preflight and adb-safe only" }
     $st.flags[$Name] = $val
     Write-S1State $st
     Add-S1Op $Session @{ event = 'flag'; name = $Name; value = $val; notes = $Notes }
@@ -166,9 +174,11 @@ switch ($Command) {
   'metro-start' {
     $st = Read-S1State $Session
     if (-not $st.flags.deviceAccessConfirmedByOwner) { throw 'owner has not confirmed device access' }
-    # Metro serves this checkout's JavaScript, so it must match the approved build exactly.
-    $drift = @(Get-S1SourceDrift $S1Worktree (Read-S1Registry) $st.buildCommit)
-    if ($drift.Count) { throw "PROVENANCE: Metro would serve source that differs from build $($st.buildId): $($drift -join ', ')" }
+    # The debug APK holds no JavaScript: prove what Metro would serve before starting it.
+    if (-not $st.apks.Contains('debug')) { throw 'the debug APK is not approved for this session' }
+    $js = & pwsh -NoProfile -File (Join-Path $S1Harness 'scripts\verify-debug-js.ps1') -Quick 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Metro refused: $($js | Select-Object -Last 3)" }
+    Add-S1Op $Session @{ event = 'debug-js-verified'; buildCommit = $st.buildCommit; result = "$($js | Select-Object -Last 1)" }
     if ($Port -ne $st.metroPortCandidate) { throw "port $Port is not the port chosen in preflight ($($st.metroPortCandidate))" }
     if (@($st.modifications | Where-Object { $_.kind -eq 'host-process' -and $_.state -in 'pending', 'applied', 'restore-pending' }).Count) { throw 'a session Metro is already recorded (reconcile or stop it first)' }
     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "port $Port is in use on the computer" }

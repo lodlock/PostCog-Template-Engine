@@ -114,7 +114,9 @@ for (const s of sources) {
 
 if (reactRoots.size !== 1) problems.push(`expected one react root, found ${[...reactRoots].join(', ') || 'none'}`);
 if (reactNativeRoots.size !== 1) problems.push(`expected one react-native root, found ${[...reactNativeRoots].join(', ') || 'none'}`);
-for (const [name, roots] of packages) if (roots.size > 1) problems.push(`package bundled from ${roots.size} locations: ${name}`);
+// Metro's hot-reload client (development only) comes in two versions pinned by the lockfile: Expo's and React Native's.
+const devOnlyDuplicates = dev ? ['metro-runtime'] : [];
+for (const [name, roots] of packages) if (roots.size > 1 && !devOnlyDuplicates.includes(name)) problems.push(`package bundled from ${roots.size} locations: ${name}`);
 for (const required of ['@postcog/schemas', '@postcog/core', '@postcog/persistence', '@postcog/components-react-native', '@postcog/renderer-react-native']) {
   if (!postcogFiles[required]) problems.push(`${required} not found in the bundle`);
 }

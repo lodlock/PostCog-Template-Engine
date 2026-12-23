@@ -130,6 +130,8 @@ $script:S1FakeDefaults = @{
   exists = '1;ls: x: No such file or directory'; sandbox = '1;ls: x: No such file or directory'
   pkg = '0;'; reverse = '0;'; locale = '0;Locales for com.postcog.pte.harness for user 0 are []'
   focus = '0;  mCurrentFocus=Window{1a2b u0 com.postcog.pte.harness/com.postcog.pte.harness.MainActivity}'
+  pkgdump = '0;  Package [com.postcog.pte.harness] (1a2b3c):|    versionCode=1 minSdk=27 targetSdk=36|    versionName=0.1.0|    signatures=PackageSignatures{9c1f version:2, signatures:[51ed3f60], past signatures:[]}'
+  datals = '0;'; datasha = '0;'
   apkpath = '0;package:/data/app/~~x/com.postcog.pte.harness-y/base.apk'; apksha = '0;0000 /data/app/x/base.apk'
 }
 function Test-S1DeviceFile($Ctx, [string]$Path) {
@@ -157,6 +159,42 @@ function Get-S1InstalledApkSha($Ctx) {
   if ($h.code -ne 0 -or ($h.out -join '') -notmatch '^([0-9a-f]{64})\s') { throw "S1QUERY: sha256sum of installed APK failed (exit $($h.code))" }
   $Matches[1]
 }
+# Who is installed: APK hash, version and signing certificate. The certificate SHA-256 is not printed
+# by the package manager; its Java hash code is, and an identical APK hash implies an identical
+# certificate anyway. Anything missing or unrecognised throws, so an unknown format means STOP.
+function Get-S1InstalledIdentity($Ctx) {
+  if (-not (Test-S1PackageInstalled $Ctx)) { throw "S1QUERY: $S1Package is not installed" }
+  $sha = Get-S1InstalledApkSha $Ctx
+  $q = Invoke-S1Query $Ctx 'pkgdump' @('shell', 'dumpsys', 'package', $S1Package)
+  $t = $q.out -join "`n"
+  $blocks = @([regex]::Matches($t, '(?m)^\s*Package \[([^\]]+)\] \('))
+  if ($q.code -ne 0 -or $blocks.Count -ne 1) { throw "S1QUERY: dumpsys package failed or does not describe exactly one package (exit $($q.code))" }
+  $t = $t.Substring($blocks[0].Index)
+  $vc = [regex]::Match($t, '(?m)^\s*versionCode=(\d+)\b'); $vn = [regex]::Match($t, '(?m)^\s*versionName=(\S+)\s*$')
+  $sg = [regex]::Match($t, '(?m)^\s*signatures=PackageSignatures\{\S+ version:\d+, signatures:\[([0-9a-f]+)\], past signatures:\[\]\}')
+  if (-not $vc.Success -or -not $vn.Success -or -not $sg.Success) { throw 'S1QUERY: version or single signing certificate not found in dumpsys package' }
+  [ordered]@{ package = $blocks[0].Groups[1].Value; sha256 = $sha; versionCode = $vc.Groups[1].Value; versionName = $vn.Groups[1].Value; signerCertHashCode = $sg.Groups[1].Value }
+}
+# The harness databases as name -> SHA-256. Throws on any file it does not know: that file could not be
+# preserved. Needs the debug build installed (run-as).
+$S1DataName = 'pte-(?:atomic|single-writer|transfer)\.db(?:-wal|-shm|-journal)?'
+function Get-S1HarnessData($Ctx) {
+  $q = Invoke-S1Query $Ctx 'datals' @('shell', 'run-as', $S1Package, 'ls', 'files/SQLite')
+  if ($q.code -eq 1 -and ($q.out -join ' ') -match 'No such file or directory') { return [ordered]@{} }
+  if ($q.code -ne 0) { throw "S1QUERY: cannot list the harness data (exit $($q.code): $($q.out -join ' / '))" }
+  $names = @($q.out | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object)
+  $odd = @($names | Where-Object { $_ -notmatch "^$S1DataName$" })
+  if ($odd.Count) { throw "S1QUERY: unknown files in the harness data, cannot preserve them: $($odd -join ', ')" }
+  $data = [ordered]@{}
+  foreach ($n in $names) {
+    $h = Invoke-S1Query $Ctx 'datasha' @('shell', 'run-as', $S1Package, 'sha256sum', "files/SQLite/$n")
+    $m = @($h.out | Where-Object { $_ -match "^([0-9a-f]{64})\s+files/SQLite/$([regex]::Escape($n))$" })
+    if ($h.code -ne 0 -or $m.Count -ne 1) { throw "S1QUERY: cannot hash harness file $n (exit $($h.code))" }
+    $data[$n] = $m[0].Substring(0, 64)
+  }
+  $data
+}
+function Test-S1SameData($a, $b) { $f = { param($d) (@($d.Keys | Sort-Object | ForEach-Object { "$_=$($d[$_])" }) -join '|') }; (& $f $a) -ceq (& $f $b) }
 function Get-S1ReverseList($Ctx) {
   $q = Invoke-S1Query $Ctx 'reverse' @('reverse', '--list')
   if ($q.code -ne 0 -or @($q.out | Where-Object { $_ -notmatch '^\S+\s+\S+:\S+\s+\S+:\S+$' }).Count) { throw "S1QUERY: reverse --list failed or unrecognised (exit $($q.code): $($q.out -join ' / '))" }
@@ -260,7 +298,7 @@ pwsh -NoProfile -File scripts/device/s1-recover.ps1 -Session $($State.session) -
 
 ## Build under test
 
-$(Format-S1Table @($State.apks.Values) @('variant','file','sha256','size'))
+$(Format-S1Table @($State.apks.Values) @('variant','javascript','file','sha256','size','scope'))
 Approved build: ``$($State.buildId)``, built from commit ``$($State.buildCommit)``.
 Checkout at session start: ``$($State.commit)``. APK inputs that differ from the build commit: $(if (@($State.sourceDrift).Count) { @($State.sourceDrift) -join ', ' } else { 'none' }).
 
@@ -296,7 +334,7 @@ $(($State.flags.GetEnumerator() | ForEach-Object { "- $($_.Key): ``$($_.Value)``
 
 ## Tests
 
-$(Format-S1Table ($State.tests.GetEnumerator() | Sort-Object Key | ForEach-Object { [ordered]@{ id = $_.Key; status = $_.Value.status; at = $_.Value.at; notes = $_.Value.notes; evidence = $_.Value.evidence } }) @('id','status','at','notes','evidence'))
+$(Format-S1Table ($State.tests.GetEnumerator() | Sort-Object Key | ForEach-Object { [ordered]@{ id = $_.Key; status = $_.Value.status; config = $_.Value.config; at = $_.Value.at; notes = $_.Value.notes; evidence = $_.Value.evidence } }) @('id','status','config','at','notes','evidence'))
 Status values: pass, fail, blocked, not-applicable, not-executed.
 
 ## Remaining work

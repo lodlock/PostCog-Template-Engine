@@ -20,6 +20,8 @@
 #   - touch and key input is sent only while the harness has window focus (exit 94 otherwise);
 #   - push sources must be session-registered computer files; pull sources must be session-owned
 #     device files;
+#   - a harness that this session did not install may be replaced only under the installedReplacement
+#     rule (exact build, data preserved by s1-adopt.ps1, install -r); its data is never cleared;
 #   - an install is checked again against approved-builds.json; closed sessions are refused.
 # Exit codes: 91 server changed, 92 refused by policy, 93 query failed, 94 harness not in front,
 # 95 outcome could not be determined (left pending), 96 closed session,
@@ -111,6 +113,7 @@ $rules = @(
   @('read', "uiautomator dump /dev/tty"),
   @('mut-rm', "rm (?<path>$sess)"),
   @('mut-pmclear', "pm clear $P"),
+  @('read', "run-as $P (?:sha256sum|cat) files/SQLite/$S1DataName"),
   @('read', "run-as $P (?:ls(?: -[la]{1,2})?(?: (?:files|files/SQLite|databases|shared_prefs)/?)?|sha256sum files/SQLite/pte-transfer\.db|stat -c %s files/SQLite/pte-transfer\.db|cat files/SQLite/pte-transfer\.db|toybox --help|id|ps -A -o PID,NAME)"),
   @('mut-sandbox-mkdir', "run-as $P mkdir -p files/SQLite"),
   @('mut-sandbox-cp', "run-as $P cp (?<src>/data/local/tmp/pte-transfer-$SE\.db) files/SQLite/pte-transfer\.db"),
@@ -132,8 +135,11 @@ switch ($cmd) {
     $hit = $null
     foreach ($r in $rules) { if ($line -match ('^' + $r[1] + '$')) { $hit = $r[0]; break } }
     if (-not $hit) { Deny "not an allowed S1 shell command form: $line" }
-    if ($outFile -and $line -notmatch "^(screencap -p|uiautomator dump /dev/tty|run-as $P cat files/SQLite/pte-transfer\.db)$") { Deny '--pte-out is only for screencap, uiautomator dump and the transfer database copy' }
+    if ($outFile -and $line -notmatch "^(screencap -p|uiautomator dump /dev/tty|run-as $P cat files/SQLite/$S1DataName)$") { Deny '--pte-out is only for screencap, uiautomator dump and harness database copies' }
     $mPath = $Matches['path']; $mLoc = [string]$Matches['loc']; $mSrc = $Matches['src']
+    # Until an existing harness has been replaced under the rule, only read it, stop it or copy its data.
+    $foreign = $st.flags.harnessInstalledBefore -and -not $st.flags.harnessInstalledBySession
+    if ($foreign -and ($hit -in 'input', 'mut-locale', 'mut-pmclear', 'mut-sandbox-mkdir', 'mut-sandbox-cp' -or ($hit -eq 'transient' -and $line -ne "am force-stop $pkg"))) { Deny 'the installed harness is not from this session: it may only be read or stopped' }
     switch ($hit) {
       'read-owned' { if ((Get-S1OwnedFiles $st) -notcontains $mPath) { Deny "$mPath is not a session-owned device file" } }
       'input' { $inputCheck = $true }
@@ -158,6 +164,7 @@ switch ($cmd) {
         }
       }
       'mut-pmclear' {
+        if ($st.flags.harnessInstalledBefore) { Deny 'pm clear: the harness held data from before this session; clearing it needs the owner''s separate authorization' }
         if (-not $st.flags.recoveryCopyVerified) { Deny 'pm clear requires a verified recovery copy (flag recoveryCopyVerified)' }
         if (-not $st.flags.harnessHasOnlySessionData) { Deny 'pm clear requires flag harnessHasOnlySessionData' }
         if (-not $st.flags.harnessInstalledBySession) { Deny 'pm clear: the harness was not installed by this session' }
@@ -182,10 +189,28 @@ switch ($cmd) {
     if (-not $policyTest) { try { Assert-S1RegistryCommitted $S1Worktree } catch { Deny "install: $($_.Exception.Message)" } }
     if (-not (Test-S1ApkApproved $registry $st.buildId $h)) { Deny "install: APK $h is not an approved APK of build '$($st.buildId)' in approved-builds.json" }
     if ($null -eq $st.flags.harnessInstalledBefore) { Deny 'install: preflight has not recorded whether the harness was installed before' }
-    if ($st.flags.harnessInstalledBefore) { Deny 'the harness was installed before this session: STOP before replacing it' }
+    if ($st.flags.harnessInstalledBefore -and -not $st.flags.harnessInstalledBySession) {
+      # The narrow exception. Everything is checked again now, on the device, not taken from the journal.
+      if ($rest.Count -ne 2 -or $rest[0] -ne '-r') { Deny 'the harness was installed before this session: only an in-place install -r can replace it' }
+      if (-not $st.installedHarness -or $st.installedHarness.dataPreserved -ne $true) { Deny 'the harness was installed before this session: STOP before replacing it (s1-adopt.ps1 has not verified it and preserved its data)' }
+      $identity = Invoke-Checked { Get-S1InstalledIdentity $ctx }
+      $why = @(Get-S1ReplacementProblems $registry $identity $st.buildId $h)
+      if ($why.Count) { Deny "the installed harness may not be replaced: $($why -join '; ')" }
+      foreach ($n in $st.installedHarness.data.Keys) {
+        $f = Join-Path $S1Harness "$($st.installedHarness.folder)\$n"
+        if (-not (Test-Path -LiteralPath $f) -or (Get-S1Sha $f) -ne $st.installedHarness.data[$n]) { Deny "the preserved copy of $n is missing or changed" }
+      }
+      $now = Invoke-Checked { Get-S1HarnessData $ctx }
+      if (-not (Test-S1SameData $now $st.installedHarness.data)) { Deny 'the harness data changed since it was preserved: run s1-adopt.ps1 again' }
+      $adopting = $true
+    }
     $installed = Invoke-Checked { Test-S1PackageInstalled $ctx }
-    if ($installed -and -not $st.flags.harnessInstalledBySession) { Deny 'the harness is installed but not by this session: STOP before replacing it' }
-    $intents += , @{ kind = 'install'; d = "install $($match[0].variant) APK $h$(if ($installed) { ' (replacing the session build)' })"; r = 'kept installed between sessions by owner policy; uninstall only with explicit approval'; v = [ordered]@{ type = 'install'; sha256 = $h } }
+    if ($installed -and $st.flags.harnessInstalledBySession) {
+      $cur = Invoke-Checked { Get-S1InstalledApkSha $ctx }
+      if (@($st.apks.Values | Where-Object { $_.sha256 -eq $cur }).Count -lt 1) { Deny "the installed harness ($cur) is no longer a build of this session: STOP before replacing it" }
+    }
+    if ($installed -and -not $adopting -and -not $st.flags.harnessInstalledBySession) { Deny 'the harness is installed but not by this session: STOP before replacing it' }
+    $intents += , @{ kind = 'install'; d = "install $($match[0].variant) APK $h$(if ($installed) { $(if ($adopting) { ' (in place, over the recorded S1 build)' } else { ' (replacing the session build)' }) })"; r = 'kept installed between sessions by owner policy; uninstall only with explicit approval'; v = [ordered]@{ type = 'install'; sha256 = $h } }
   }
   'push' {
     if ($rest.Count -ne 2) { Deny 'push takes exactly <local> <remote>' }
