@@ -97,8 +97,8 @@ These refine E1 to E8, O1 and O2. Where they differ from the recommendation abov
 - Keep three things distinct: a visual style variant, a functional subtype, and an entirely new
   component type.
 - Extensions are described by namespaced, versioned manifests with platform-independent contracts.
-- Component registration, schema validation and extension availability reporting become one contract
-  (PTE-F9).
+- Component registration, schema validation and extension availability reporting become one contract.
+  Today they can disagree.
 - Inheritance is bounded and cycle-checked, and never weakens the parent's safety contract.
 - A required component that is unavailable prevents the affected screen's actions. It never just
   disappears. This settles the direction of the "Decide first" question above; the ADR is still needed,
@@ -116,7 +116,8 @@ These refine E1 to E8, O1 and O2. Where they differ from the recommendation abov
 ### Overlays
 
 - A host-level overlay controller and presentation host, outside the scrolling module content.
-- Confirmation moves onto it first, as the proof (PTE-F5, PTE-F6, PTE-F7).
+- Confirmation moves onto it first, as the proof. Today it can be clipped to
+  the module's area, has fixed colours and sizes, and gives no diagnostic when `onConfirmAction` rejects.
 - A presentation result is not an authorization. Core still authorizes the action.
 - Required behaviour:
   - profile-scoped cancellation and rejection of stale results;
@@ -130,3 +131,68 @@ These refine E1 to E8, O1 and O2. Where they differ from the recommendation abov
 ### Platforms
 
 - Contracts stay platform-independent, for eventual web and Jetpack Compose renderers.
+
+## Proposed: host template overrides (2026-12-23)
+
+Status: proposed. Not designed in detail, approved or scheduled. Needs its own ADR and milestone.
+
+### Why
+
+PTE is the shared design foundation. A module such as YuE2 will supply its own PTE template. A host such as
+LODNARB will render it, and override portions with host-specific template content where needed. Neither
+has a PTE template yet.
+
+Today a host can theme a module, restrict its actions, register its own renderer for a component type
+(built-in types need `allowBuiltInOverride`), replace the wording of any text that has a localization key,
+or replace the whole definition. These apply to a type, a key or everything. It cannot say "use the module's
+template, but change this section".
+A full replacement falls behind whenever the module updates its template.
+
+### Proposal
+
+A host-owned override document that targets one module definition and refers to its nodes by stable ID.
+
+- H1. Operations: hide, relabel, reorder, replace and add nodes. Relabelling must have a defined order with
+  the host's `translate` function, which already takes precedence over the definition's text.
+- H2. Order: module definition, then host overrides, then user customization within host policy.
+- H3. The document is validated like any other input, and the merged definition is validated again before
+  it is resolved. If the merged result is invalid, the module's own definition is used and the failure is
+  reported.
+- H4. Overrides never weaken safety. They cannot remove required fields, validation, confirmations,
+  capability requirements or sensitive-field handling. Core dispatch still authorizes every action.
+  Validating the merged definition alone cannot show this; it must be compared with the module's original.
+- H5. An override whose target is missing or incompatible is skipped with a diagnostic, never silently.
+- H6. The document declares which module definition versions it supports. Module node IDs become a public,
+  versioned contract.
+- H7. The module's standalone presentation is unaffected.
+- H8. PTE stays independent of any specific host or module.
+- H9. Rendering, validation and dispatch use the same merged definition. Dispatch now recognizes a stale tree
+  by profile and definition `id` only, so a tree must also identify the definition version and the overrides
+  it was built from.
+
+### Decide in the ADR
+
+- Whether a module can mark nodes as not overridable, and how that relates to `protectedReason`.
+- Whether added or replaced nodes may bind to host actions and host state, and how those are namespaced.
+- What a node hidden by the host means for its value. [ADR 0007](ADR/0007-hidden-field-semantics-by-reason.md)
+  covers irrelevant, user-hidden and presentation-hidden nodes, but not this case.
+- What happens to saved user customization when an override replaces or removes its target.
+- How a document states the definition versions it supports. A definition already has its own semantic
+  `version`, separate from `schemaVersion`, but nothing compares it yet.
+- Which node ID changes require a new major version of a module definition.
+
+### Suggested order
+
+1. One test-only hosted page in a real host application, using a sample module. This is work in the host's own
+   repository.
+2. The ADR, then the implementation, tested on that page.
+3. The first real module template. Settle the override design first, because it decides how node IDs are chosen.
+
+This item does not depend on the extension manifest, as long as overrides use only component types that the
+host has registered.
+
+The only renderer today is React Native. A module application that does not use React can supply a template
+for a host to render, but showing it in its own standalone application needs another renderer.
+
+How a native module's engine runs inside a host, as a library or as a separate app, is outside this item.
+PTE does not provide communication between apps.
