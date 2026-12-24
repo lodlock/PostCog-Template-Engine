@@ -145,7 +145,7 @@ describe('Performance Measurements (Measured Results)', () => {
       rnThemeSwitch_20x: summarizeSamples(updateSamples),
     };
 
-    // Emit structured benchmark summary so it can be recorded verbatim in AGENT_HANDOFF.md
+    // Emit structured benchmark summary so it can be recorded verbatim in a report
     console.info('[PTE_BENCHMARK]', JSON.stringify(report));
 
     expect(report.validateMusicUi_50x.medianMs).toBeLessThan(50);

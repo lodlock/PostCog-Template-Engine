@@ -1,5 +1,5 @@
 # Shared helpers for the Stage 3C device session journal. Dot-source only.
-# The journal lives in docs/stage3/s1/sessions/<session>/ in the main checkout:
+# The journal lives in .local/docs/stage3/s1/sessions/<session>/ in the main checkout, which Git ignores:
 #   state.json        current state (original values, modifications, device files, tests)
 #   operations.jsonl  append-only log of every adb command and session event
 #   journal.md        human-readable view, regenerated after every change
@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $S1Harness = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $S1Worktree = (Resolve-Path (Join-Path $S1Harness '..\..')).Path
 # PTE_S1_ROOT redirects the journal for the wrapper's own policy self-test only.
-$S1Root = if ($env:PTE_S1_ROOT) { $env:PTE_S1_ROOT } else { Join-Path $S1Worktree 'docs\stage3\s1\sessions' }
+$S1Root = if ($env:PTE_S1_ROOT) { $env:PTE_S1_ROOT } else { Join-Path $S1Worktree '.local\docs\stage3\s1\sessions' }
 $S1Package = 'com.postcog.pte.harness'
 . (Join-Path $PSScriptRoot 's1-provenance.ps1')
 

@@ -3,19 +3,19 @@
 #   privacy-check.sh staged          what the next commit would contain
 #   privacy-check.sh tree <commit>   every file of one commit
 #   privacy-check.sh range <commit>  every commit that is not on the remote yet: files, messages, authors
-# Private words (names, serials, app names) are read from .private/privacy-terms.txt, one extended regular
+# Private words (names, serials, app names) are read from .local/privacy-terms.txt, one extended regular
 # expression per line. That file is ignored by Git and must never be committed. Output names places, not matches.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 mode=$1; target=$2; bad=0
 fail() { bad=1; echo "PRIVACY: $1" >&2; [ -z "$2" ] || printf '%s\n' "$2" | sort -u | head -20 | sed 's/^/    /' >&2; }
 
-paths_re='\.(png|jpe?g|webp|gif|bmp|heic|tiff?|mp4|webm|mov|mkv|m4a|wav|mp3|pdf|apk|aab|db|db-wal|db-shm|sqlite|keystore|jks|p12|pem|log|har|env)$|(^|/)\.env|logcat|(^|/)\.private/|^docs/stage3/s1/sessions/'
+paths_re='\.(png|jpe?g|webp|gif|bmp|heic|tiff?|mp4|webm|mov|mkv|m4a|wav|mp3|pdf|apk|aab|db|db-wal|db-shm|sqlite|keystore|jks|p12|pem|log|har|env)$|(^|/)\.env|logcat|(^|/)\.(local|private)/|(^|/)s1/sessions/'
 text_re='(^|[^A-Za-z])[A-Za-z]:(\\|\\\\|/)(Users|AI|Dev|Programs|home)|/[a-z]/(Users|AI)/|/(Users|home)/[a-z]|(^|[^0-9.])(192\.168|10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}'
 mail_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|net|org|io|dev|me|edu|gov|co)([^A-Za-z]|$)'
 mail_ok='@users\.noreply\.github\.com|noreply@|@example\.'
 ai_re='co-authored-by|claude|anthropic|chatgpt|openai|copilot|gemini|generated (with|by)'   # no AI attribution in messages
 me=$(git config user.email)   # the owner's own GitHub identity is allowed as author, not inside files
-terms=.private/privacy-terms.txt
+terms=.local/privacy-terms.txt
 if [ ! -s "$terms" ]; then echo "PRIVACY: $terms is missing, so private words cannot be checked" >&2; [ "$mode" = tree ] || exit 1; fi
 words=$( { [ -f "$terms" ] && grep -v '^#' "$terms"; for w in "$USERNAME" "$COMPUTERNAME"; do [ ${#w} -gt 3 ] && printf '%s\n' "$w"; done; } | grep . | paste -sd'|' -)
 self=':!.githooks/privacy-check.sh'

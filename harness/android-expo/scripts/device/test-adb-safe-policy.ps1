@@ -32,7 +32,7 @@ Set-Fixture {
 
 $fail = 0; $count = 0
 $closed = @((Read-S1Registry).closedSessions)[0]
-$closedDirs = @((Join-Path $S1Worktree "docs\stage3\s1\sessions\$closed"), (Join-Path $h "artifacts\s1-sessions\$closed"))
+$closedDirs = @((Join-Path $S1Worktree ".local\docs\stage3\s1\sessions\$closed"), (Join-Path $h "artifacts\s1-sessions\$closed"))
 function Get-ClosedHash { (@($closedDirs | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File } | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n") }
 $closedBefore = Get-ClosedHash
 function Clear-Fakes { Get-ChildItem Env: | Where-Object Name -like 'PTE_ADB_SAFE_FAKE_*' | ForEach-Object { Remove-Item "Env:$($_.Name)" } }

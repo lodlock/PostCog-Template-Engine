@@ -120,4 +120,3 @@ const hostContext = createHostedContext({
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture Decision Records](docs/ADR/0001-workspace-and-package-boundaries.md)
 - [Working Rules for Agents and Contributors](AGENTS.md)
-- [Agent Handoff](AGENT_HANDOFF.md)

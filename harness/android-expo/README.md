@@ -2,8 +2,7 @@
 
 A minimal Expo SDK 58 / React Native 0.88.1 application (`com.postcog.pte.harness`) that
 consumes PostCog Template Engine **only from packed tarballs** and exercises it on Android.
-It is a test host, not a product. Plans: `docs/stage3/STAGE3_ENVIRONMENT_PROPOSAL.md` and
-`docs/stage2/STAGE3_NATIVE_VALIDATION_PLAN.md`.
+It is a test host, not a product.
 
 Stage 3A (this folder) prepares the JavaScript side only. **Prebuild, Gradle, adb, emulators
 and device access belong to Stage 3B/3C and need separate approval.**
@@ -156,7 +155,7 @@ recorded under `installedReplacement`. `scripts/device/s1-adopt.ps1` verifies it
 of its data; `adb-safe.ps1` then allows `install -r` only.
 
 Every phone command goes through `scripts/device/adb-safe.ps1`, and the session journal is kept
-by `scripts/device/s1-session.ps1` in `docs/stage3/s1/sessions/<session>/`. The wrapper uses only
+by `scripts/device/s1-session.ps1` in `.local/docs/stage3/s1/sessions/<session>/`. The wrapper uses only
 the adb executable that owns the running server (checked before every command), adds the
 confirmed serial to every device command, and accepts only an explicit allowlist of S1 command
 forms (no shell operators or compound commands). Every change is journaled as an intent before it
@@ -165,4 +164,4 @@ touch input is sent only while the harness has focus. Push sources must be regis
 files; pull sources must be session-owned device files. `scripts/device/test-adb-safe-policy.ps1` checks the policy
 and the reconciliation of interrupted operations, `test-s1-provenance.ps1` the build and
 repository checks, `test-s1-replacement.ps1` the replacement rule, and `test-evidence-integrity.ps1`
-that evidence survives Git unchanged, all without touching a device or starting adb. The recovery procedure for the owner is in `docs/stage3/s1/RECOVERY.md`.
+that nothing private is in Git and the preserved artifacts are intact, all without touching a device or starting adb. `s1-recover.ps1` undoes an interrupted session.

@@ -79,7 +79,7 @@ a clean consumer and checks runtime and type consumption.
   - An external value change during a drag does not interrupt it.
   - Right-to-left layouts mirror the track.
   - TalkBack adjust actions and the plus and minus buttons are unchanged.
-  - Verified on a physical Android device (`docs/stage3/s1/S1_REPORT.md`). The window-focus rule was
+  - Verified on a physical Android device. The window-focus rule was
     added afterwards and still needs its physical check.
 - **Narrow displays.** `responsive.columns` defaults to one column below 600 dp; rows with
   `compactStackDirection: "vertical"` stack below 480 dp; long option lists render vertically.
@@ -134,4 +134,4 @@ theme delete, profile delete, and the replace step of an import) are not revisio
 This repository checks types against `react-native@0.88.1`, runs renderer tests on a React
 Native shim under React 19.3.0 and 18.3.1, and builds a react-native-web preview. None of this is
 Android evidence. Native validation (Hermes, TalkBack, keyboard, Back, rotation, narrow screens)
-is Stage 3: see `docs/stage2/STAGE3_NATIVE_VALIDATION_PLAN.md`.
+is Stage 3.

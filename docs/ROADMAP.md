@@ -130,8 +130,3 @@ These refine E1 to E8, O1 and O2. Where they differ from the recommendation abov
 ### Platforms
 
 - Contracts stay platform-independent, for eventual web and Jetpack Compose renderers.
-
-## Smaller open findings
-
-PTE-F2 to PTE-F9 and the H-6 documentation gap are tracked in
-[audit/REMEDIATION_STATUS.md](audit/REMEDIATION_STATUS.md). They are not scheduled.

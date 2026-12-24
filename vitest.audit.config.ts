@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
-// Independent audit suite (see docs/audit/AUDIT_TEST_RESULTS.md).
+// Independent audit suite.
 //
 // Kept separate from `npm test` so that audit tests which intentionally fail
 // (confirmed defects awaiting authorized remediation) are preserved without

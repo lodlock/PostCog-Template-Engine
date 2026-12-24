@@ -40,7 +40,7 @@ if ($Preserved) {
   $known = @($reg.builds | Where-Object { $_.id -eq $Preserved })[0]
   if (-not $known) { throw "build '$Preserved' is not in approved-builds.json" }
   $recorded = @{}   # path -> SHA-256 from the preservation manifest
-  foreach ($l in Get-Content (Join-Path $worktree 'docs\stage3\preserved-artifacts.sha256')) { $x = $l -split '\s+', 3; if ($x.Count -eq 3) { $recorded[$x[2].Trim()] = $x[0] } }
+  foreach ($l in Get-Content (Join-Path $worktree '.local\docs\stage3\preserved-artifacts.sha256')) { $x = $l -split '\s+', 3; if ($x.Count -eq 3) { $recorded[$x[2].Trim()] = $x[0] } }
   $oldReport = if ($known.provenanceReport) { Get-Content (Join-Path $harness $known.provenanceReport.file) -Raw | ConvertFrom-Json -AsHashtable }
 }
 # Copies an artifact into place; an existing one must already be identical.

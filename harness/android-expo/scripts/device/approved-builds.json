@@ -62,7 +62,7 @@
     {
       "id": "s1r-053f9cafca38",
       "status": "approved",
-      "description": "Landscape focus, floating menu and slider outline fixes (AGENT_HANDOFF.md sections 29 and 30).",
+      "description": "Landscape focus, floating menu and slider outline fixes.",
       "buildCommit": "053f9cafca386acb1eff62bd816c143cc421abe2366eb461bfa1c3fe77d7fbcc",
       "packedFromCommit": "9146d320c23a2fcb95dd2db8a5cf6869fe5d8995a6db68d183ccbd56a05ae105",
       "provenanceReport": {

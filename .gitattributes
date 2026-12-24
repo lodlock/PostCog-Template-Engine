@@ -1,14 +1,4 @@
-# Targeted rules only; no repository-wide normalization. Tested by
-# harness/android-expo/scripts/device/test-evidence-integrity.ps1.
-#
-# Device session evidence is stored and checked out byte for byte.
-docs/stage3/s1/sessions/** -text
-# The first S1 session was committed before this rule, with converted line endings. It keeps Git's
-# previous behaviour, so nothing is rewritten; its exact bytes are in the preserved original-bytes copy.
-docs/stage3/s1/sessions/s1-20261219T0230Z-a4dd/** text=auto
-
 # Files whose hashes are compared across checkouts always have LF.
-docs/stage3/preserved-artifacts.sha256 text eol=lf
 harness/android-expo/package-lock.json text eol=lf
 harness/android-expo/vendor/pte/manifest.json text eol=lf
 

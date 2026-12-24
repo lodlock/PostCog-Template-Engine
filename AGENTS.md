@@ -1,7 +1,7 @@
 # AGENTS.md: working rules for this repository
 
 These rules apply to every agent and contributor. The owner's direct instructions take precedence.
-Current project state is in [AGENT_HANDOFF.md](AGENT_HANDOFF.md); direction is in
+Current project state is in `.local/AGENT_HANDOFF.md`, on the owner's computer only; direction is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Privacy: hard rule, before everything else
@@ -11,12 +11,12 @@ images, screenshots, recordings, local paths, machine names, device serials, app
 credentials, machine-specific details, or raw device logs. The owner's GitHub identity is permitted as commit author. No AI
 attribution or co-author lines in commits. No evidence rule and no approval of a task overrides this.
 
-- `.githooks/` checks every commit and push. After cloning, run `git config core.hooksPath .githooks`. Never use `--no-verify`. Private words to look for go in `.private/privacy-terms.txt`, which Git ignores.
+- `.githooks/` checks every commit and push. After cloning, run `git config core.hooksPath .githooks`. Never use `--no-verify`. Private words to look for go in `.local/privacy-terms.txt`.
 - The hooks are a safety net. Read what you stage and the commit message as well.
-- Phone session journals, logs and screenshots stay in `docs/stage3/s1/sessions/`, which Git ignores. Only short, cleaned results
-  go into reports.
-- **Never push `main`.** Its older commits contain private material. Only the clean `public` branch may be published, and only when
-  the owner says so.
+- **`.local/` holds the private side of the project, and Git ignores it:** the handoff, audit and stage reports, phone sessions,
+  screenshots, artifact hashes and backups. Put new material of that kind there. Drop what is revealing and not needed.
+- `.local/backup/` holds the history from before the cleanup of 2026-12-23. It contains private material: never upload it, and never
+  fetch or merge it into this repository.
 
 ## Development model: main first
 
@@ -33,9 +33,9 @@ attribution or co-author lines in commits. No evidence rule and no approval of a
 
 ## Handoff
 
-- `AGENT_HANDOFF.md` on `main` is the canonical project state and must be accurate after every
-  substantial task. Update its "Current state" block and add a dated section. Commit it with the work
-  it describes.
+- `.local/AGENT_HANDOFF.md` is the canonical project state and must be accurate after every
+  substantial task. Update its "Current state" block and add a dated section. It is never
+  committed.
 - Earlier sections are historical. Correct them with a later note, not by rewriting them.
 
 ## Boundaries
@@ -97,7 +97,7 @@ restart the adb server.
 
 - Session evidence stays on disk, outside Git, and is checked by hash. Do not renormalize the repository or change its rules without approval.
 - Never modify recorded evidence, and never rewrite historical paths to look like current ones.
-- The preserved artifacts are the only copies, and Git does not protect them. Never run `git clean -x` here.
+- The preserved artifacts are the only copies, and Git does not protect them. Never run `git clean -x` here; it would also delete `.local/`.
   Before removing any checkout, verify it against
-  [docs/stage3/PRESERVED_ARTIFACTS.md](docs/stage3/PRESERVED_ARTIFACTS.md).
+  `.local/docs/stage3/PRESERVED_ARTIFACTS.md`.
 - Report what was not run or not verified. A test on the shim is not evidence of device behaviour.

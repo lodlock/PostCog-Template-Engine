@@ -59,10 +59,14 @@ function Resolve-S1Build([string]$Root, [string]$Harness, $Registry, [string]$Bu
   $b = $b[0]
   if ($b.status -ne 'approved') { throw "PROVENANCE: build '$BuildId' has status '$($b.status)', not approved" }
   if ($b.buildCommit -notmatch '^[0-9a-f]{64}$') { throw "PROVENANCE: build '$BuildId' has no full build commit" }
-  git -C $Root cat-file -e "$($b.buildCommit)^{commit}" 2>$null
-  if ($LASTEXITCODE -ne 0) { throw "PROVENANCE: build commit $($b.buildCommit) does not exist here" }
-  git -C $Root merge-base --is-ancestor $b.buildCommit $Head
-  if ($LASTEXITCODE -ne 0) { throw "PROVENANCE: build commit $($b.buildCommit) is not in the history of HEAD" }
+  # The history was cleaned of private files on 2026-12-23, which changed commit ids. buildCommit is the id at build time,
+  # as the reports and APK names record it; historyCommit is the same commit now.
+  $commit = if ($b.historyCommit) { $b.historyCommit } else { $b.buildCommit }
+  if ($commit -notmatch '^[0-9a-f]{64}$') { throw "PROVENANCE: build '$BuildId' has no full history commit" }
+  git -C $Root cat-file -e "$commit^{commit}" 2>$null
+  if ($LASTEXITCODE -ne 0) { throw "PROVENANCE: build commit $commit does not exist here" }
+  git -C $Root merge-base --is-ancestor $commit $Head
+  if ($LASTEXITCODE -ne 0) { throw "PROVENANCE: build commit $commit is not in the history of HEAD" }
 
   if (-not $b.provenanceReport) { throw "PROVENANCE: build '$BuildId' has no verification report" }
   $rf = Join-Path $Harness $b.provenanceReport.file
@@ -89,7 +93,7 @@ function Resolve-S1Build([string]$Root, [string]$Harness, $Registry, [string]$Bu
     $apks[$v] = [ordered]@{ variant = $v; file = $e.file; sha256 = $h; size = $len; javascript = $e.javascript; scope = $e.authorization.scope; verifiedAt = (Get-Date).ToUniversalTime().ToString('o') }
   }
   if (-not $apks.Count) { throw "PROVENANCE: build '$BuildId' has no approved APK" }
-  @{ id = $b.id; buildCommit = $b.buildCommit; apks = $apks; drift = @(Get-S1SourceDrift $Root $Registry $b.buildCommit) }
+  @{ id = $b.id; buildCommit = $b.buildCommit; historyCommit = $commit; apks = $apks; drift = @(Get-S1SourceDrift $Root $Registry $commit) }
 }
 
 # Second check at install time, independent of the session's own state file.

@@ -66,6 +66,8 @@ try {
   Check 'another embedded bundle' 'another embedded JavaScript' { $r = Copy-Registry; $r.builds[0].apks.release.bundleSha256 = 'x'; Resolve $r }
   Check 'no approved APK in the build' 'no approved APK' { $r = Copy-Registry; $r.builds[0].apks.release.approved = $false; Resolve $r }
   Check 'unknown build commit' 'does not exist' { $r = Copy-Registry; $r.builds[0].buildCommit = 'b' * 64; Resolve $r }
+  Check 'cleaned history: the new id of the build commit is used' 'ok' { $r = Copy-Registry; $r.builds[0].historyCommit = $r.builds[0].buildCommit; $x = Resolve $r; if ($x.drift.Count) { throw 'drift' } }
+  Check 'cleaned history: unknown new id' 'does not exist' { $r = Copy-Registry; $r.builds[0].historyCommit = 'b' * 64; Resolve $r }
   Check 'report names another build commit' 'report records build commit' { $r = Copy-Registry; $r.builds[0].buildCommit = $first; Resolve $r }
   Check 'report changed' 'missing or changed' { $r = Copy-Registry; $r.builds[0].provenanceReport.sha256 = 'c' * 64; Resolve $r }
   Check 'built from a dirty tree' 'uncommitted changes' { $r = Copy-Registry; $r.builds[0].provenanceReport.sha256 = Write-Report $build $true; Resolve $r }
@@ -106,10 +108,10 @@ try {
   Check 'follow-up checklist: every item and every blocked or failed S1 test is still listed' 'ok' {
     $src = Get-Content (Join-Path $PSScriptRoot 's1-session.ps1') -Raw
     $have = @([regex]::Matches($src, '(?m)^  ([A-Z]{1,2}\d{1,2}) = ''') | ForEach-Object { $_.Groups[1].Value })
-    $md = Get-Content (Join-Path $S1Worktree 'docs\stage3\s1\S1_REMEDIATION_REPORT.md') -Raw
+    $md = Get-Content (Join-Path $S1Worktree '.local\docs\stage3\s1\S1_REMEDIATION_REPORT.md') -Raw
     $rows = [regex]::Match($md, '(?s)## Physical checklist(.*?)\n## ').Groups[1].Value
     $need = @([regex]::Matches($rows, '(?m)^\| ([^|]+) \|') | ForEach-Object { $_.Groups[1].Value -split ', ' } | Where-Object { $_ -notin 'Test', '---' } | ForEach-Object { switch ($_) { 'Keyboard' { 'R2' } 'Layout' { 'R1' } default { $_ } } })
-    $old = Get-Content (Join-Path $S1Worktree "docs\stage3\s1\sessions\$($real.closedSessions[0])\state.json") -Raw | ConvertFrom-Json -AsHashtable
+    $old = Get-Content (Join-Path $S1Worktree ".local\docs\stage3\s1\sessions\$($real.closedSessions[0])\state.json") -Raw | ConvertFrom-Json -AsHashtable
     $blocked = @($old.tests.GetEnumerator() | Where-Object { $_.Value.status -in 'blocked', 'failed', 'fail' } | ForEach-Object Key)
     $lost = @(@($need) + $blocked + @(1..9 | ForEach-Object { "P0$_" }) | Where-Object { $_ -notin $have })
     if ($need.Count -lt 17 -or $blocked.Count -ne 16 -or $lost.Count) { throw "checklist $($need.Count), blocked $($blocked.Count), missing: $($lost -join ', ')" }

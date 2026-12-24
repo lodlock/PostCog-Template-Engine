@@ -10,6 +10,5 @@ coverage/
 .pack/
 .audit-logs/
 
-# Private: the repository is public. Phone session journals, logs, screenshots and the private word list stay on disk only.
-docs/stage3/s1/sessions/
-.private/
+# Private: this repository is public. Handoff, reports, phone sessions, screenshots, backups and the private word list stay here.
+.local/

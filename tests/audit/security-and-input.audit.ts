@@ -1,5 +1,5 @@
 // Independent audit: untrusted input handling, executable content and URI policy (Phase G A–C).
-// A failing test here is a CONFIRMED DEFECT recorded in docs/audit/SECURITY_FINDINGS.md.
+// A failing test here is a CONFIRMED DEFECT.
 // Tests prefixed "characterization" assert current behaviour to document a policy finding.
 import { describe, expect, it } from 'vitest';
 import {

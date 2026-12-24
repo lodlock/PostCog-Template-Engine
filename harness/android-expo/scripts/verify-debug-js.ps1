@@ -30,6 +30,6 @@ Invoke-Node 'Metro resolves only the harness and its node_modules' scripts/verif
 if (-not $Quick) {
   $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd\tHHmmss\z')
   Invoke-Node 'development bundle: module graph' scripts/verify-bundle.cjs --dev --report "debug-js-graph-$stamp"
-  Invoke-Node 'development bundle: source text equals commit and packages' scripts/verify-js-sources.cjs --map .tmp/bundle-dev/index.android.bundle.map --commit $b.buildCommit --report "debug-js-sources-$stamp"
+  Invoke-Node 'development bundle: source text equals commit and packages' scripts/verify-js-sources.cjs --map .tmp/bundle-dev/index.android.bundle.map --commit $b.historyCommit --report "debug-js-sources-$stamp"
 }
 "PTE_DEBUG_JS ok: $($b.buildCommit)$(if ($Quick) { ' (quick)' })"
