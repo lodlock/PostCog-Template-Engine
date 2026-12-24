@@ -9,14 +9,7 @@ coverage/
 .compat/
 .pack/
 .audit-logs/
-# Screenshots and recordings of the owner's phone are private test material and never belong in Git.
-docs/stage3/s1/sessions/**/*.png
-docs/stage3/s1/sessions/**/*.jpg
-docs/stage3/s1/sessions/**/*.jpeg
-docs/stage3/s1/sessions/**/*.webp
-docs/stage3/s1/sessions/**/*.gif
-docs/stage3/s1/sessions/**/*.bmp
-docs/stage3/s1/sessions/**/*.mp4
-docs/stage3/s1/sessions/**/*.webm
-docs/stage3/s1/sessions/**/*.mov
-docs/stage3/s1/sessions/**/*.mkv
+
+# Private: the repository is public. Phone session journals, logs, screenshots and the private word list stay on disk only.
+docs/stage3/s1/sessions/
+.private/

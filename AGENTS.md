@@ -4,6 +4,20 @@ These rules apply to every agent and contributor. The owner's direct instruction
 Current project state is in [AGENT_HANDOFF.md](AGENT_HANDOFF.md); direction is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Privacy: hard rule, before everything else
+
+The GitHub repository is public to the world. Never commit or push personal information, names, email addresses, usernames,
+images, screenshots, recordings, local paths, machine names, device serials, app or account names from the owner's phone,
+credentials, or raw device logs. No evidence rule and no approval of a task overrides this.
+
+- `.githooks/` checks every commit and push. After cloning, run `git config core.hooksPath .githooks` and set a GitHub noreply
+  address as `user.email`. Never use `--no-verify`. Private words to look for go in `.private/privacy-terms.txt`, which Git ignores.
+- The hooks are a safety net. Read what you stage and the commit message as well.
+- Phone session journals, logs and screenshots stay in `docs/stage3/s1/sessions/`, which Git ignores. Only short, cleaned results
+  go into reports.
+- **Never push `main`.** Its older commits contain private material. Only the clean `public` branch may be published, and only when
+  the owner says so.
+
 ## Development model: main first
 
 - Planned, sequential milestones are developed and committed on `main`.
@@ -81,11 +95,7 @@ restart the adb server.
 
 ## Evidence
 
-- **The GitHub repository is public. Never commit screenshots or recordings of the owner's phone**; they are private test
-  material. They stay on disk in the session's `evidence` folder, which `.gitignore` covers for images and video. Do not force-add them.
-- **Do not push.** Unpushed history still contains 85 phone screenshots (commits `268e818`, `af73973`, `740e2d2`), and the session
-  logs name apps on the phone. The owner must first decide how to publish without them.
-- `.gitattributes` keeps session evidence byte for byte. Do not renormalize the repository or change its rules without approval.
+- Session evidence stays on disk, outside Git, and is checked by hash. Do not renormalize the repository or change its rules without approval.
 - Never modify recorded evidence, and never rewrite historical paths to look like current ones.
 - The preserved artifacts are the only copies, and Git does not protect them. Never run `git clean -x` here.
   Before removing any checkout, verify it against

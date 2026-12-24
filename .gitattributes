@@ -11,3 +11,6 @@ docs/stage3/s1/sessions/s1-20261219T0230Z-a4dd/** text=auto
 docs/stage3/preserved-artifacts.sha256 text eol=lf
 harness/android-expo/package-lock.json text eol=lf
 harness/android-expo/vendor/pte/manifest.json text eol=lf
+
+# Shell hooks must keep LF.
+.githooks/* text eol=lf

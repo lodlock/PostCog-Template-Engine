@@ -51,14 +51,10 @@ try {
   '== this repository =='
   $attr = git -C $repo check-attr text -- "$new/state.json" "$new/evidence/x.txt"
   Report (@($attr | Where-Object { $_ -match ': text: unset$' }).Count -eq 2) 'future sessions are covered' "$attr"
-  $old = 'docs/stage3/s1/sessions/s1-20261219T0230Z-a4dd'; $seal = '228f67b08eba14029b48cd329d1bdaed32e4bd4607f489ce712e85e0e9525182'
-  # Screenshots left Git because the public repository must not hold them; the preserved list below covers them.
-  $media = '\.(png|jpe?g|webp|gif|bmp|mp4|webm|mov|mkv)$'
-  $tree = { param($c) @(git -C $repo ls-tree -r $c -- $old | Where-Object { $_ -notmatch $media }) -join "`n" }
-  $now = & $tree 'HEAD'; Report ($now -and $now -ceq (& $tree $seal)) 'S1 session: committed text content unchanged' 'tree differs'
-  $pub = @(git -C $repo ls-files -- 'docs/stage3/s1/sessions' | Where-Object { $_ -match $media }); Report (-not $pub.Count) 'no phone screenshot or recording is tracked' ($pub -join ', ')
-  git -C $repo check-ignore -q --no-index "$new/evidence/x.png"; Report ($LASTEXITCODE -eq 0) 'new screenshots are ignored' 'not ignored'
-  Report (-not (git -C $repo status --porcelain -- $old $lf)) 'S1 session and hash-sensitive files: working copy clean' "$(git -C $repo status --porcelain -- $old $lf)"
+  $pub = @(git -C $repo ls-files -- 'docs/stage3/s1/sessions' '.private'); Report (-not $pub.Count) 'no private session file is tracked' ($pub -join ', ')
+  foreach ($x in "$new/state.json", "$new/evidence/x.png", '.private/x') { git -C $repo check-ignore -q --no-index $x; Report ($LASTEXITCODE -eq 0) "ignored: $x" 'not ignored' }
+  Report ((git -C $repo config core.hooksPath) -eq '.githooks') 'the privacy hooks are active' 'run: git config core.hooksPath .githooks'
+  Report (-not (git -C $repo status --porcelain -- $lf)) 'hash-sensitive files: working copy clean' "$(git -C $repo status --porcelain -- $lf)"
   foreach ($k in $lf) { Report (-not ([IO.File]::ReadAllBytes((Join-Path $repo $k)) -contains 13)) "LF here: $k" 'has CR' }
 
   '== preserved files =='
@@ -67,14 +63,7 @@ try {
       $f = Join-Path $using:repo $_.path
       if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $_.size -or (Get-FileHash -LiteralPath $f).Hash -ne $_.sha) { $_.path }
     })
-  Report ($entries.Count -ge 327 -and -not $bad.Count) "all $($entries.Count) preserved files match" ($bad -join ', ')
-  $prefix = 'harness/android-expo/artifacts/provenance/stage3-worktree/original-bytes/'
-  $orig = 0; foreach ($f in git -C $repo ls-files -- $old) {
-    $e = $entries | Where-Object { $_.path -eq "$prefix$f" }
-    if (-not $e) { continue }
-    if ((git -C $repo cat-file -s ":$f") -ne $e.size) { $orig++ }
-  }
-  Report ($orig -eq 11) 'the 11 converted S1 text files have their original bytes preserved' "found $orig"
+  Report ($entries.Count -ge 459 -and -not $bad.Count) "all $($entries.Count) preserved files match" ($bad -join ', ')
 } finally { if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force } }
 "{0} cases, {1} failures" -f $count, $fail
 exit [int]($fail -gt 0)

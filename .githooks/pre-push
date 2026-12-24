@@ -1,0 +1,5 @@
+#!/bin/sh
+# Checks every commit that would leave this computer, not only the current files.
+while read -r lref lsha rref rsha; do
+  case $lsha in *[!0]*) sh "$(dirname "$0")/privacy-check.sh" range "$lsha" || exit 1 ;; esac
+done
