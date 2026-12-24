@@ -98,8 +98,8 @@ try {
   $real = Read-S1Registry
   Check 'canonical checkout' 'ok' { $script:rr = Assert-S1Repository $S1Worktree $real }
   Check 'approved build verifies' 'ok' { $script:rb = Resolve-S1Build $S1Worktree $S1Harness $real '' (git -C $S1Worktree rev-parse HEAD).Trim() }
-  Check 'release configuration: corrected APK, embedded JavaScript' 'ok' { if ($rb.apks.release.sha256 -ne '980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7' -or $rb.apks.release.javascript -ne 'embedded') { throw 'wrong' } }
-  Check 'debug configuration: approved APK, JavaScript from Metro' 'ok' { if ($rb.apks.debug.sha256 -ne 'a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77' -or $rb.apks.debug.javascript -ne 'metro' -or $rb.apks.Count -ne 2) { throw 'wrong' } }
+  Check 'release configuration: corrected APK, embedded JavaScript' 'ok' { if ($rb.apks.release.sha256 -ne 'a044fb715fb558d2f60e4cb1a1f8262b694ca32e63eceb3026eca5254d87fe95' -or $rb.apks.release.javascript -ne 'embedded') { throw 'wrong' } }
+  Check 'debug configuration: approved APK, JavaScript from Metro' 'ok' { if ($rb.apks.debug.sha256 -ne 'a209c85539442b40fcf0886d9ff84f588025c4d4a544f169162098ddb46623b7' -or $rb.apks.debug.javascript -ne 'metro' -or $rb.apks.Count -ne 2) { throw 'wrong' } }
   Check 'original release is not approved under any build' 'ok' { foreach ($b in $real.builds) { if (Test-S1ApkApproved $real $b.id '3e8b1d10eb4bea076a312a03185ea5a4197be60067af4f999e9e9f88fd247dd8') { throw $b.id } } }
   Check 'PTE archives are those of the build' 'ok' { Assert-S1PackedArchives $S1Harness $real $real.current }
   Check 'a different archive hash is refused' 'not a PTE archive' { $r = Read-S1Registry; $k = @($r.builds[0].packedArchives.Keys)[0]; $r.builds[0].packedArchives[$k] = 'd' * 64; Assert-S1PackedArchives $S1Harness $r $r.current }

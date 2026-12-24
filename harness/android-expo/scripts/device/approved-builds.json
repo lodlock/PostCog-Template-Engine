@@ -6,7 +6,7 @@
     "branch": "main",
     "rootCommit": "a4398abb6649f5ba85c8f2ed3558e11ef2123a89cb5d405eb867dad65552a3ce"
   },
-  "current": "s1r-471cbe28be19",
+  "current": "s1r-053f9cafca38",
   "apkInputs": [
     "packages",
     ":(exclude)packages/**/*.md",
@@ -26,32 +26,84 @@
     "s1-20261223T2050Z-686c"
   ],
   "installedReplacement": {
-    "note": "The only case in which a harness that this session did not install may be replaced: the exact build that S1 left on the phone. In place (install -r) only, after its data was copied and verified. Everything else on the phone stays refused.",
+    "note": "The only case in which a harness that this session did not install may be replaced: the exact release build that the S1 follow-up left on the phone. In place (install -r) only. Everything else on the phone stays refused.",
     "authorization": {
       "by": "owner",
       "date": "2026-12-23",
-      "scope": "rule only; contacting the phone and installing still need separate approval"
+      "scope": "install the new build over the installed one; phone available"
     },
     "installed": {
       "package": "com.postcog.pte.harness",
-      "build": "s1-2bbc4a321097",
-      "variant": "debug",
-      "sha256": "a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77",
+      "build": "s1r-471cbe28be19",
+      "variant": "release",
+      "sha256": "980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7",
       "versionCode": "1",
       "versionName": "0.1.0",
       "signerCertSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
       "signerCertHashCode": "51ed3f60",
-      "recordedBy": "session s1-20261219T0230Z-a4dd, modification m003"
+      "recordedBy": "session s1-20261223T2050Z-686c, modification m004"
     },
     "target": {
-      "build": "s1r-471cbe28be19",
+      "build": "s1r-053f9cafca38",
       "variants": [
         "release",
         "debug"
       ]
+    },
+    "dataCopyWaiver": {
+      "by": "owner",
+      "date": "2026-12-23",
+      "installedSha256": "980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7",
+      "scope": "no copy of the harness data before this one replacement: a release build does not allow run-as, and the data is only test data"
     }
   },
   "builds": [
+    {
+      "id": "s1r-053f9cafca38",
+      "status": "approved",
+      "description": "Landscape focus, floating menu and slider outline fixes (AGENT_HANDOFF.md sections 29 and 30).",
+      "buildCommit": "053f9cafca386acb1eff62bd816c143cc421abe2366eb461bfa1c3fe77d7fbcc",
+      "packedFromCommit": "9146d320c23a2fcb95dd2db8a5cf6869fe5d8995a6db68d183ccbd56a05ae105",
+      "provenanceReport": {
+        "file": "artifacts/reports/apk-verification-053f9cafca38.json",
+        "sha256": "7330e296da0baa14beefd9c28873f7a6953ed2d4ddbed0d89e2059e2b10632db"
+      },
+      "apks": {
+        "release": {
+          "approved": true,
+          "authorization": {
+            "by": "owner",
+            "date": "2026-12-23",
+            "scope": "default APK"
+          },
+          "file": "artifacts/apk/pte-harness-release-053f9cafca38.apk",
+          "sha256": "a044fb715fb558d2f60e4cb1a1f8262b694ca32e63eceb3026eca5254d87fe95",
+          "size": 22899696,
+          "javascript": "embedded",
+          "bundleSha256": "a7405c4fce4b2a5e2b124b8facb1d00e23421cb0e97d3bc213c113fd120fdf56"
+        },
+        "debug": {
+          "approved": true,
+          "authorization": {
+            "by": "owner",
+            "date": "2026-12-23",
+            "scope": "only tests that need debug functionality, Metro or run-as"
+          },
+          "file": "artifacts/apk/pte-harness-debug-053f9cafca38.apk",
+          "sha256": "a209c85539442b40fcf0886d9ff84f588025c4d4a544f169162098ddb46623b7",
+          "size": 65541117,
+          "javascript": "metro",
+          "note": "Contains no PTE or harness JavaScript, so its hash proves nothing about the code under test. verify-debug-js.ps1 proves that separately; metro-start requires it."
+        }
+      },
+      "packedArchives": {
+        "postcog-schemas-0.1.0-259707ef06da.tgz": "259707ef06da58eb12f02a293b5f9f28cab0f733c7386d07e0c1cf2d9ce4a180",
+        "postcog-core-0.1.0-732bb1057771.tgz": "732bb1057771ce62bbab04027372a958c5a0f900331f47b489090ee4cc6e4b6c",
+        "postcog-persistence-0.1.0-93f358059d68.tgz": "93f358059d6834b8df0e647eddbe00fb377b73ee9c1003985bb02d9577531795",
+        "postcog-components-react-native-0.1.0-c57291d5225e.tgz": "c57291d5225ea4264567cbaacf9c131e99deae1646c5bacb0c62dd9c48004d00",
+        "postcog-renderer-react-native-0.1.0-022fba217bba.tgz": "022fba217bba7411f763026435cd2fe47ac108da1eeaee82e82a9b4eae5e7cc4"
+      }
+    },
     {
       "id": "s1r-471cbe28be19",
       "status": "approved",

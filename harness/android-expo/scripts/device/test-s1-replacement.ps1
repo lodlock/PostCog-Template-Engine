@@ -7,11 +7,16 @@ $h = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $root = Join-Path $h ".tmp\replacement-test-$([Guid]::NewGuid().ToString('N').Substring(0,6))"
 New-Item -ItemType Directory -Force -Path $root, "$root\phone" | Out-Null
 $env:PTE_S1_ROOT = $root; $env:PTE_ADB_SAFE_POLICY_TEST = '1'
+# Main part: a registry copy whose rule covers a debug build, whose data must be copied. The real rule has its own part.
+$regCopy = "$root\registry.json"; $rj = Get-Content (Join-Path $PSScriptRoot 'approved-builds.json') -Raw | ConvertFrom-Json -AsHashtable
+$rj.installedReplacement.Remove('dataCopyWaiver'); $ri = $rj.installedReplacement.installed
+$ri.build = 's1-2bbc4a321097'; $ri.variant = 'debug'; $ri.sha256 = 'a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77'
+$rj | ConvertTo-Json -Depth 20 | Set-Content $regCopy; $env:PTE_S1_REGISTRY_TEST = $regCopy
 $sid = (& pwsh -NoProfile -File (Join-Path $PSScriptRoot 's1-session.ps1') init | Select-Object -Last 1).Trim()
 . (Join-Path $PSScriptRoot 's1-lib.ps1')
 $sessArt = Join-Path $h "artifacts\s1-sessions\$sid"
 $pkg = 'com.postcog.pte.harness'
-$rel = Join-Path $h 'artifacts\apk\pte-harness-release-471cbe28be19.apk'; $dbg = Join-Path $h 'artifacts\apk\pte-harness-debug-471cbe28be19.apk'
+$rel = Join-Path $h 'artifacts\apk\pte-harness-release-053f9cafca38.apk'; $dbg = Join-Path $h 'artifacts\apk\pte-harness-debug-053f9cafca38.apk'
 $orig = Join-Path $h 'artifacts\apk\pte-harness-release-2bbc4a321097.apk'
 $S1Sha = 'a2d847a114e32d040e18b41b7f8d43d66599d42dbf954aac95275bb467ad5c77'
 $origSha = '3e8b1d10eb4bea076a312a03185ea5a4197be60067af4f999e9e9f88fd247dd8'
@@ -44,7 +49,7 @@ try {
 
   '== before adoption: nothing changes the installed harness =='
   Adb deny @('install', '-r', $rel) 'install, not adopted' @{} 'has not verified it'
-  Adb deny @('install', '-r', $dbg) 'the identical debug APK, not adopted' @{} 'has not verified it'
+  Adb deny @('install', '-r', $dbg) 'the debug APK, not adopted' @{} 'has not verified it'
   Adb deny @('shell', 'am', 'start', '-n', "$pkg/.MainActivity") 'start it' @{} 'read or stopped'
   Adb deny @('shell', 'input', 'tap', '1', '2') 'touch input' @{} 'read or stopped'
   Adb deny @('shell', 'run-as', $pkg, 'mkdir', '-p', 'files/SQLite') 'write its data' @{} 'read or stopped'
@@ -113,6 +118,26 @@ try {
   Rule 'not to install a historical build' (Why {} 's1-2bbc4a321097' $S1Sha) 'not a target'
   Rule 'not to install an unknown build' (Why {} 'fresh' ('4' * 64)) 'not a target'
 
+  '== the real rule: release build, data copy waived by the owner =='
+  Remove-Item Env:PTE_S1_REGISTRY_TEST
+  Set-Fixture { param($s) $s.installedHarness = $null }
+  $followSha = '980988a4623ac64366b227feaacd375c743f0308e8b198a30a2d9f0850e643c7'
+  $on = @{ apksha = "0;$followSha  /data/app/x/base.apk"; datals = '1;run-as: package not debuggable' }
+  Adb deny @('install', '-r', $rel) 'install, not adopted' $on 'has not verified it'
+  Adopt 3 'the S1 debug build is no longer covered' @{} 'installed sha256'
+  Adopt 0 'follow-up release build, data not readable' $on 'waived by the owner'
+  Adb allow @('install', '-r', $rel) 'new release, in place' $on
+  Adb deny @('install', $rel) 'without -r' $on 'in-place'
+  Adb deny @('shell', 'pm', 'clear', $pkg) 'clear data' $on
+  Adb deny @('install', '-r', $rel) 'installed build changed since' @{ apksha = "0;$('1' * 64)  /data/app/x/base.apk" } 'may not be replaced'
+  function Waived([scriptblock]$change, [string]$sha = $followSha) { $r = Read-S1Registry; & $change $r.installedReplacement; Test-S1DataCopyWaived $r $sha }
+  Report (Waived {}) 'waiver applies to the recorded release build' ''
+  Report (-not (Waived {} $S1Sha)) 'waiver not for another build' ''
+  Report (-not (Waived { param($r) $r.dataCopyWaiver.by = 'agent' })) 'waiver not without the owner' ''
+  Report (-not (Waived { param($r) $r.installed.variant = 'debug' })) 'waiver not for a debug build' ''
+  $env:PTE_S1_REGISTRY_TEST = $regCopy
+  Adb deny @('install', '-r', $rel) 'waiver withdrawn' @{} 'has not waived'
+
   '== after the replacement: ordinary session rules =='
   Set-Fixture { param($s) $s.flags.harnessInstalledBySession = $true }
   Adb allow @('install', '-r', $dbg) 'switch to the debug APK' @{ apksha = "0;$relSha  /data/app/x/base.apk" }
@@ -120,7 +145,7 @@ try {
   Set-Fixture { param($s) $s.flags.recoveryCopyVerified = $true; $s.flags.harnessHasOnlySessionData = $true }
   Adb deny @('shell', 'pm', 'clear', $pkg) 'clear data that predates the session' @{ sandbox = '0;files/SQLite/pte-transfer.db' } 'separate authorization'
 } finally {
-  Remove-Item Env:PTE_ADB_SAFE_POLICY_TEST, Env:PTE_S1_ROOT -ErrorAction SilentlyContinue
+  Remove-Item Env:PTE_ADB_SAFE_POLICY_TEST, Env:PTE_S1_ROOT, Env:PTE_S1_REGISTRY_TEST -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $root -Recurse -Force
   if ($sid -match '^s1-\d{8}T\d{4}Z-[0-9a-f]{4}$' -and (Test-Path -LiteralPath $sessArt)) { Remove-Item -LiteralPath $sessArt -Recurse -Force }
 }

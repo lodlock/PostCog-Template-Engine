@@ -1,5 +1,5 @@
-# Prepares the one approved replacement of a harness that this session did not install: the exact debug
-# build that S1 left on the phone (installedReplacement in approved-builds.json). Run after preflight has
+# Prepares the one approved replacement of a harness that this session did not install: the exact
+# build that the last session left on the phone (installedReplacement in approved-builds.json). Run after preflight has
 # stopped with exit 3, and only once the owner has approved physical testing. It installs nothing.
 #
 #   pwsh -NoProfile -File scripts/device/s1-adopt.ps1 -Session <S>          # verify, preserve the data
@@ -8,6 +8,7 @@
 #
 # Verifies package, APK SHA-256, version and signing certificate against the rule, stops the harness, copies
 # its databases to the session's local folder, and verifies every copy. The data on the phone is only read.
+# If the owner waived the copy for that exact release build (dataCopyWaiver), the data step is skipped and recorded so.
 # adb-safe.ps1 repeats the identity and data checks itself before it allows install -r.
 # Exit codes: 3 not the expected harness, or data not preserved: STOP and ask the owner.
 param([Parameter(Mandatory)][string]$Session, [switch]$Check)
@@ -28,6 +29,7 @@ if (-not $ctx.policyTest) {
 
 if ($Check) {
   if (-not $st.installedHarness) { throw 'nothing was adopted in this session' }
+  if ($st.installedHarness.dataCopyWaived) { throw 'the data copy was waived: there is no preserved copy to compare with' }
   try { $now = Get-S1HarnessData $ctx } catch { Stop-Adopt "the data cannot be read ($($_.Exception.Message)); a release build does not allow run-as" }
   if (-not (Test-S1SameData $now $st.installedHarness.data)) { Stop-Adopt 'the harness data differs from the preserved copy' }
   Add-S1Op $Session @{ event = 'adopt-check'; result = 'data unchanged'; files = $now }
@@ -49,6 +51,15 @@ foreach ($a in $st.apks.Values) {
 # 2. Stop it so the databases are at rest, then copy and compare.
 & pwsh -NoProfile -File $safe $Session shell am force-stop $S1Package | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-Adopt "force-stop failed ($LASTEXITCODE)" }
+if (Test-S1DataCopyWaived $registry $id.sha256) {
+  $st = Read-S1State $Session
+  $st.installedHarness = [ordered]@{ identity = $id; rule = $registry.installedReplacement.installed.recordedBy; verifiedAt = (Get-Date).ToUniversalTime().ToString('o'); dataPreserved = $false; dataCopyWaived = $true }
+  $st.status = 'active'
+  Write-S1State $st
+  Add-S1Op $Session @{ event = 'adopt'; identity = $id; data = 'not copied: waived by the owner' }
+  'Recorded build confirmed; its data was NOT copied (waived by the owner). An in-place install -r of an approved APK is now possible.'
+  exit 0
+}
 try { $before = Get-S1HarnessData $ctx } catch { Stop-Adopt $_.Exception.Message }
 $folder = "artifacts\s1-sessions\$Session\installed-data-$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ'))"
 $dir = Join-Path $S1Harness $folder

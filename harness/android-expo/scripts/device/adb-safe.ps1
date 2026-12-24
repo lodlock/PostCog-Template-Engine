@@ -21,7 +21,8 @@
 #   - push sources must be session-registered computer files; pull sources must be session-owned
 #     device files;
 #   - a harness that this session did not install may be replaced only under the installedReplacement
-#     rule (exact build, data preserved by s1-adopt.ps1, install -r); its data is never cleared;
+#     rule (exact build, data preserved by s1-adopt.ps1 unless the owner waived that for the exact
+#     installed release build, install -r); its data is never cleared;
 #   - an install is checked again against approved-builds.json; closed sessions are refused.
 # Exit codes: 91 server changed, 92 refused by policy, 93 query failed, 94 harness not in front,
 # 95 outcome could not be determined (left pending), 96 closed session,
@@ -192,16 +193,20 @@ switch ($cmd) {
     if ($st.flags.harnessInstalledBefore -and -not $st.flags.harnessInstalledBySession) {
       # The narrow exception. Everything is checked again now, on the device, not taken from the journal.
       if ($rest.Count -ne 2 -or $rest[0] -ne '-r') { Deny 'the harness was installed before this session: only an in-place install -r can replace it' }
-      if (-not $st.installedHarness -or $st.installedHarness.dataPreserved -ne $true) { Deny 'the harness was installed before this session: STOP before replacing it (s1-adopt.ps1 has not verified it and preserved its data)' }
+      if (-not $st.installedHarness -or ($st.installedHarness.dataPreserved -ne $true -and $st.installedHarness.dataCopyWaived -ne $true)) { Deny 'the harness was installed before this session: STOP before replacing it (s1-adopt.ps1 has not verified it and preserved its data)' }
       $identity = Invoke-Checked { Get-S1InstalledIdentity $ctx }
       $why = @(Get-S1ReplacementProblems $registry $identity $st.buildId $h)
       if ($why.Count) { Deny "the installed harness may not be replaced: $($why -join '; ')" }
+      if ($st.installedHarness.dataPreserved -ne $true) {
+        if (-not (Test-S1DataCopyWaived $registry $identity.sha256)) { Deny 'the harness data was not preserved and the owner has not waived that for this build' }
+      } else {
       foreach ($n in $st.installedHarness.data.Keys) {
         $f = Join-Path $S1Harness "$($st.installedHarness.folder)\$n"
         if (-not (Test-Path -LiteralPath $f) -or (Get-S1Sha $f) -ne $st.installedHarness.data[$n]) { Deny "the preserved copy of $n is missing or changed" }
       }
       $now = Invoke-Checked { Get-S1HarnessData $ctx }
       if (-not (Test-S1SameData $now $st.installedHarness.data)) { Deny 'the harness data changed since it was preserved: run s1-adopt.ps1 again' }
+      }
       $adopting = $true
     }
     $installed = Invoke-Checked { Test-S1PackageInstalled $ctx }

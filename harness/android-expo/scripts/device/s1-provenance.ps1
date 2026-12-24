@@ -12,7 +12,8 @@
 
 $S1RegistryPath = Join-Path $PSScriptRoot 'approved-builds.json'
 
-function Read-S1Registry([string]$Path = $S1RegistryPath) {
+# The self-tests may read a changed copy of the registry; outside policy-test mode the variable is ignored.
+function Read-S1Registry([string]$Path = $(if ((Test-S1PolicyMode) -and $env:PTE_S1_REGISTRY_TEST) { $env:PTE_S1_REGISTRY_TEST } else { $S1RegistryPath })) {
   $r = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
   if ($r.format -ne 'pte.approved-builds' -or $r.formatVersion -ne 1) { throw "PROVENANCE: unknown registry format in $Path" }
   $r
@@ -126,6 +127,12 @@ function Get-S1ReplacementProblems($Registry, $Identity, [string]$TargetBuild, [
   $okTarget = $TargetBuild -eq $r.target.build -and $t.Count -eq 1 -and @($r.target.variants | Where-Object { $t[0].apks[$_].sha256 -eq $TargetSha }).Count -eq 1
   if (-not $okTarget -or -not (Test-S1ApkApproved $Registry $TargetBuild $TargetSha)) { $why += "the new APK $TargetSha is not a target of the rule" }
   $why
+}
+
+# The owner may waive the data copy, only for one exact installed release build (its data cannot be read).
+function Test-S1DataCopyWaived($Registry, [string]$InstalledSha) {
+  $r = $Registry.installedReplacement; $w = $r.dataCopyWaiver
+  [bool]($w -and $w.by -eq 'owner' -and $w.date -and $InstalledSha -and $r.installed.variant -eq 'release' -and $w.installedSha256 -ceq $InstalledSha -and $r.installed.sha256 -ceq $InstalledSha)
 }
 
 # Finished sessions are evidence. Nothing may write to their journal or local folder again.

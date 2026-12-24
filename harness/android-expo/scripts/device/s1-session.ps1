@@ -76,6 +76,10 @@ $S1Tests = [ordered]@{
   P08 = 'Persistence: export/import round trip between profiles'
   P09 = 'Persistence: fresh-install transfer round trip (verified copy, pm clear harness only, restore, import)'
   R2 = 'Correction R2: focused field stays visible above the keyboard, also after rotation (Standalone, Hosted, Narrow, Checks)'
+  SL14 = 'Slider: unfilled track outline visible in light and dark'
+  M01 = 'Floating menu: opens, closes with Back and by tapping outside, stays usable with the keyboard open'
+  M02 = 'Floating menu: button drags, stays on screen after rotation'
+  M03 = 'Floating menu: transparency 0 to 90 percent, button still visible and usable'
   R1 = 'Correction R1: button rows are compact and the module fills the rest'
 }
 
