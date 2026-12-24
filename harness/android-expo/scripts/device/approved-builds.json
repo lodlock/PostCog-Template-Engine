@@ -64,6 +64,7 @@
       "status": "approved",
       "description": "Landscape focus, floating menu and slider outline fixes.",
       "buildCommit": "053f9cafca386acb1eff62bd816c143cc421abe2366eb461bfa1c3fe77d7fbcc",
+      "historyCommit": "f2637a23d0b36a56e41dcd2efd55d72549d7469b2621a3702aff454d926acf8e",
       "packedFromCommit": "9146d320c23a2fcb95dd2db8a5cf6869fe5d8995a6db68d183ccbd56a05ae105",
       "provenanceReport": {
         "file": "artifacts/reports/apk-verification-053f9cafca38.json",
@@ -110,6 +111,7 @@
       "status": "approved",
       "description": "Corrected build, R1 to R7. For the S1 follow-up.",
       "buildCommit": "471cbe28be1935cc6550a3c5de611b628fd7a7474b86cb4af7969a64a73e8a2d",
+      "historyCommit": "12408bb3f06864ede17b8a6751a686d2256a7b76baa3d3c85c1afa536e7729ea",
       "packedFromCommit": "c03f5f9edf2b01033f052db37d659bfa64fd17df5f96730b8d7563c30e9747da",
       "provenanceReport": {
         "file": "artifacts/reports/apk-verification.json",
@@ -156,6 +158,7 @@
       "status": "historical",
       "description": "Original build tested in S1 (session s1-20261219T0230Z-a4dd). Kept as evidence.",
       "buildCommit": "2bbc4a321097227a07f71ca7c041e31e025f780c91c8c8e2b4d121aaefbfb77b",
+      "historyCommit": "5a437c58497eb45f0859540e9e33f1ce69b1963e791f3362143a35e51a4a9d53",
       "apks": {
         "release": {
           "approved": false,
@@ -176,6 +179,7 @@
       "status": "historical",
       "description": "Earlier Stage 3B build, replaced before S1. Kept as evidence.",
       "buildCommit": "9e1667eca699b279304396d28b47bba6a11d7c4c17e58c5a4c7465b6b6ab6282",
+      "historyCommit": "b20f1e995cb946377bd71b99fc1950c7cd77f5baad74047db0f2bdc6f3f44a3f",
       "apks": {
         "release": {
           "approved": false,
