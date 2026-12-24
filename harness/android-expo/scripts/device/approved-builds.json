@@ -23,7 +23,8 @@
   ],
   "closedSessions": [
     "s1-20261219T0230Z-a4dd",
-    "s1-20261223T2050Z-686c"
+    "s1-20261223T2050Z-686c",
+    "s1-20261224T0032Z-39f8"
   ],
   "installedReplacement": {
     "note": "The only case in which a harness that this session did not install may be replaced: the exact release build that the S1 follow-up left on the phone. In place (install -r) only. Everything else on the phone stays refused.",
