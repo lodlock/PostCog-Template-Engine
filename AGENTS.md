@@ -8,10 +8,10 @@ Current project state is in [AGENT_HANDOFF.md](AGENT_HANDOFF.md); direction is i
 
 The GitHub repository is public to the world. Never commit or push personal information, names, email addresses, usernames,
 images, screenshots, recordings, local paths, machine names, device serials, app or account names from the owner's phone,
-credentials, or raw device logs. No evidence rule and no approval of a task overrides this.
+credentials, machine-specific details, or raw device logs. The owner's GitHub identity is permitted as commit author. No AI
+attribution or co-author lines in commits. No evidence rule and no approval of a task overrides this.
 
-- `.githooks/` checks every commit and push. After cloning, run `git config core.hooksPath .githooks` and set a GitHub noreply
-  address as `user.email`. Never use `--no-verify`. Private words to look for go in `.private/privacy-terms.txt`, which Git ignores.
+- `.githooks/` checks every commit and push. After cloning, run `git config core.hooksPath .githooks`. Never use `--no-verify`. Private words to look for go in `.private/privacy-terms.txt`, which Git ignores.
 - The hooks are a safety net. Read what you stage and the commit message as well.
 - Phone session journals, logs and screenshots stay in `docs/stage3/s1/sessions/`, which Git ignores. Only short, cleaned results
   go into reports.

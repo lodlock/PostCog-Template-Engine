@@ -13,6 +13,8 @@ paths_re='\.(png|jpe?g|webp|gif|bmp|heic|tiff?|mp4|webm|mov|mkv|m4a|wav|mp3|pdf|
 text_re='(^|[^A-Za-z])[A-Za-z]:(\\|\\\\|/)(Users|AI|Dev|Programs|home)|/[a-z]/(Users|AI)/|/(Users|home)/[a-z]|(^|[^0-9.])(192\.168|10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}'
 mail_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|net|org|io|dev|me|edu|gov|co)([^A-Za-z]|$)'
 mail_ok='@users\.noreply\.github\.com|noreply@|@example\.'
+ai_re='co-authored-by|claude|anthropic|chatgpt|openai|copilot|gemini|generated (with|by)'   # no AI attribution in messages
+me=$(git config user.email)   # the owner's own GitHub identity is allowed as author, not inside files
 terms=.private/privacy-terms.txt
 if [ ! -s "$terms" ]; then echo "PRIVACY: $terms is missing, so private words cannot be checked" >&2; [ "$mode" = tree ] || exit 1; fi
 words=$( { [ -f "$terms" ] && grep -v '^#' "$terms"; for w in "$USERNAME" "$COMPUTERNAME"; do [ ${#w} -gt 3 ] && printf '%s\n' "$w"; done; } | grep . | paste -sd'|' -)
@@ -29,9 +31,9 @@ scan_paths() { h=$(grep -iE "$paths_re"); [ -z "$h" ] || fail 'file type or fold
 case $mode in
   staged)
     git diff --cached --name-only --diff-filter=ACMR > "$(git rev-parse --git-dir)/privacy-paths"; scan_paths < "$(git rev-parse --git-dir)/privacy-paths"
-    scan_text --cached
-    git var GIT_AUTHOR_IDENT | grep -qE "$mail_ok" || fail 'the author email is not a noreply address (git config user.email)' ;;
+    scan_text --cached ;;
   message)
+    grep -v '^#' "$target" | grep -qiE "$ai_re" && fail 'AI attribution in the commit message' ''
     grep -v '^#' "$target" | grep -qiE "$text_re|$words" && fail 'commit message' ''
     grep -v '^#' "$target" | grep -E "$mail_re" | grep -qvE "$mail_ok" && fail 'email address in the commit message' '' ;;
   tree)
@@ -40,7 +42,8 @@ case $mode in
     c=$(git rev-list "$target" --not --remotes) || exit 1; [ -n "$c" ] || exit 0
     t=$(mktemp); git log --format= --name-only --diff-filter=ACMR "$target" --not --remotes | sort -u > "$t"; scan_paths < "$t"; rm -f "$t"
     scan_text $c
-    h=$(git log --format='%h %ae %ce' "$target" --not --remotes | grep -vE '^[0-9a-f]+ [^ ]*(@users\.noreply\.github\.com) [^ ]*(@users\.noreply\.github\.com|noreply@github\.com)$' | cut -d' ' -f1); [ -z "$h" ] || fail 'commit with a personal author email' "$h"
+    h=$(git log --format='%h %ae%n%h %ce' "$target" --not --remotes | grep -vE "$mail_ok" | grep -vF " $me" | cut -d' ' -f1); [ -z "$h" ] || fail 'commit by an identity other than the owner' "$h"
+    git log --format=%B "$target" --not --remotes | grep -qiE "$ai_re" && fail 'AI attribution in a commit message' ''
     git log --format=%B "$target" --not --remotes | grep -qiE "$text_re|$words" && fail 'commit message' '' ;;
   *) echo "usage: privacy-check.sh staged | message <file> | tree <commit> | range <commit>" >&2; exit 2 ;;
 esac
