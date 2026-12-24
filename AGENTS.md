@@ -81,6 +81,10 @@ restart the adb server.
 
 ## Evidence
 
+- **The GitHub repository is public. Never commit screenshots or recordings of the owner's phone**; they are private test
+  material. They stay on disk in the session's `evidence` folder, which `.gitignore` covers for images and video. Do not force-add them.
+- **Do not push.** Unpushed history still contains 85 phone screenshots (commits `268e818`, `af73973`, `740e2d2`), and the session
+  logs name apps on the phone. The owner must first decide how to publish without them.
 - `.gitattributes` keeps session evidence byte for byte. Do not renormalize the repository or change its rules without approval.
 - Never modify recorded evidence, and never rewrite historical paths to look like current ones.
 - The preserved artifacts are the only copies, and Git does not protect them. Never run `git clean -x` here.
